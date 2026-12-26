@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Brain,
-  AlertTriangle,
-  Info,
-  TrendingDown,
   ChevronDown,
   ChevronUp,
+  Info,
+  BarChart3,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -19,6 +17,7 @@ import {
   ReferenceLine,
 } from 'recharts';
 import type {
+  AiModelId,
   AiPredictionReport,
   RiskMetrics,
 } from '../types/aiPrediction';
@@ -43,21 +42,25 @@ function fmtAxisKRW(krw: number): string {
   return `${Math.round(krw / 10_000).toLocaleString()}만`;
 }
 
-function fmtRecoveryMain(days: number, open?: boolean): string {
+function fmtRecovery(days: number, open?: boolean): string {
   return `${days.toLocaleString()}일${open ? '+' : ''}`;
 }
 
-function fmtRecoverySub(days: number, open?: boolean): string {
-  const yrs = days / 252;
-  const approx = days >= 252 ? `약 ${yrs.toFixed(1)}년` : `${Math.max(1, Math.round(days / 21))}개월`;
-  return open ? `${approx} · 미회복` : approx;
-}
+const CORE_IDS: AiModelId[] = ['rf_deep', 'mlp', 'buy_hold'];
+
+const MODE_SHORT_LABEL: Record<string, string> = {
+  split_2012: '2012',
+  split_2015: '2015',
+  split_2018: '2018 (기본)',
+  split_2021: '2021',
+  walk_forward: '매년 재학습',
+};
 
 const PHASE_LABEL: Record<string, { text: string; cls: string }> = {
-  train: { text: '모의고사(학습)', cls: 'bg-slate-700/60 text-slate-300' },
-  test: { text: '실전(검증)', cls: 'bg-rose-500/20 text-rose-300' },
-  mixed: { text: '경계 포함', cls: 'bg-amber-500/20 text-amber-300' },
-  'n/a': { text: '구간 외', cls: 'bg-slate-800 text-slate-500' },
+  train: { text: '학습', cls: 'bg-slate-700/60 text-slate-300' },
+  test: { text: '실전', cls: 'bg-rose-500/20 text-rose-300' },
+  mixed: { text: '경계', cls: 'bg-amber-500/20 text-amber-300' },
+  'n/a': { text: '제외', cls: 'bg-slate-800 text-slate-500' },
 };
 
 const FEATURE_GROUPS = [
@@ -84,9 +87,9 @@ export default function AiPredictionApp() {
   const [error, setError] = useState<string | null>(null);
   const [modeId, setModeId] = useState<string>('split_2018');
   const [withCost, setWithCost] = useState<boolean>(true);
-  const [zoomTestOnly, setZoomTestOnly] = useState<boolean>(true);
-  const [showRegRf, setShowRegRf] = useState<boolean>(false);
-  const [hiddenLines, setHiddenLines] = useState<Record<string, boolean>>({});
+  const [chartScope, setChartScope] = useState<'test' | 'full'>('test');
+  const [showDetails, setShowDetails] = useState<boolean>(false);
+  const [showMethod, setShowMethod] = useState<boolean>(false);
 
   useEffect(() => {
     const load = async () => {
@@ -110,26 +113,21 @@ export default function AiPredictionApp() {
   );
 
   const variant = activeMode ? (withCost ? activeMode.withCost : activeMode.noCost) : null;
-  const chartData = useMemo(() => {
-    if (!variant || !activeMode) return [];
-    if (activeMode.isWalkForward || zoomTestOnly) return variant.testSeries;
-    return variant.fullSeries;
-  }, [variant, activeMode, zoomTestOnly]);
+  const effectiveScope = activeMode?.isWalkForward ? 'test' : chartScope;
 
-  // Nearest sampled date for the ReferenceLine so Recharts always renders it
+  const chartData = useMemo(() => {
+    if (!variant) return [];
+    return effectiveScope === 'test' ? variant.testSeries : variant.fullSeries;
+  }, [variant, effectiveScope]);
+
   const splitLineDate = useMemo(() => {
-    if (!activeMode || activeMode.isWalkForward || zoomTestOnly || chartData.length === 0) {
+    if (!activeMode || activeMode.isWalkForward || effectiveScope === 'test' || chartData.length === 0) {
       return null;
     }
     const exact = chartData.find((p) => p.date === activeMode.splitDate);
     if (exact) return exact.date;
-    const after = chartData.find((p) => p.date >= activeMode.splitDate);
-    return after?.date ?? null;
-  }, [activeMode, zoomTestOnly, chartData]);
-
-  const toggleLine = (id: string) => {
-    setHiddenLines((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+    return chartData.find((p) => p.date >= activeMode.splitDate)?.date ?? null;
+  }, [activeMode, effectiveScope, chartData]);
 
   if (error) {
     return (
@@ -146,106 +144,97 @@ export default function AiPredictionApp() {
       <div className="flex min-h-screen items-center justify-center bg-[#0b0f19] text-slate-300">
         <div className="space-y-2 text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-rose-500 border-t-transparent" />
-          <p className="text-sm font-medium">AI 주가 예측 백테스트 결과 불러오는 중...</p>
+          <p className="text-sm font-medium">결과를 불러오는 중...</p>
         </div>
       </div>
     );
   }
 
-  const primaryModels = report.modelsMeta.filter((m) => m.id !== 'rf_reg');
-  const regMeta = report.modelsMeta.find((m) => m.id === 'rf_reg')!;
-  const visibleMetas = showRegRf ? report.modelsMeta : primaryModels;
-
-  const rfTest = variant.models.rf_deep.test;
+  const coreMetas = CORE_IDS.map((id) => report.modelsMeta.find((m) => m.id === id)!).filter(Boolean);
   const rfTrain = variant.models.rf_deep.train;
+  const rfTest = variant.models.rf_deep.test;
   const mlpTest = variant.models.mlp.test;
   const bhTest = variant.models.buy_hold.test;
-  const aiLostToBh = rfTest.cagrPct < bhTest.cagrPct && mlpTest.cagrPct < bhTest.cagrPct;
 
-  const renderRiskCard = (meta: (typeof report.modelsMeta)[number]) => {
+  const yearLabel = activeMode.isWalkForward
+    ? '매년 재학습 (2010~2026)'
+    : `${activeMode.testStartDate.slice(0, 4)}~${activeMode.testEndDate.slice(0, 4)} 실전`;
+
+  const renderSimpleCard = (meta: (typeof report.modelsMeta)[number]) => {
     const res = variant.models[meta.id];
     const t: RiskMetrics = res.test;
     const tr = res.train;
-    const isAi = meta.role === 'ai' || meta.role === 'ai_reg';
+    const isAi = meta.role === 'ai';
+    const isWinner = meta.id === 'buy_hold';
 
     return (
       <div
         key={meta.id}
-        className="flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 sm:p-5"
+        className={`flex flex-col rounded-2xl border bg-[#111726] p-6 ${
+          isWinner ? 'border-emerald-500/40' : 'border-[#1f2a40]'
+        }`}
         style={{ borderTopColor: meta.color, borderTopWidth: '3px' }}
       >
-        <div>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-white">{meta.label}</h3>
-              <p className="mt-0.5 text-[11px] text-slate-400">{meta.subtitle}</p>
-            </div>
-            {isAi && tr && (
-              <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                학습 {tr.hitRatePct.toFixed(0)}%→실전 {t.hitRatePct.toFixed(0)}%
-              </span>
-            )}
+        {/* Title row */}
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-bold text-white">{meta.label}</h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {meta.id === 'rf_deep' && '과거 차트 패턴을 외우는 트리 모델'}
+              {meta.id === 'mlp' && '인공신경망으로 등락 예측'}
+              {meta.id === 'buy_hold' && '예측·매매 없이 나스닥100 보유'}
+            </p>
           </div>
+          {isAi && tr && (
+            <span className="shrink-0 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+              모의고사 {tr.hitRatePct.toFixed(0)}% → 실전 {t.hitRatePct.toFixed(0)}%
+            </span>
+          )}
+          {isWinner && (
+            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+              최종 1등
+            </span>
+          )}
+        </div>
 
-          {/* Rule 5: MDD & Max Recovery Days FIRST */}
-          <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-[#1d273c] bg-[#0b101d] p-3">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                최대 낙폭 (MDD)
-              </div>
-              <div className="mt-0.5 text-xl font-extrabold" style={{ color: meta.color }}>
-                {t.mddPct.toFixed(1)}%
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                최대 회복 기간
-              </div>
-              <div className="mt-0.5 whitespace-nowrap text-lg font-extrabold text-slate-100">
-                {fmtRecoveryMain(t.maxRecoveryDays, t.openDrawdown)}
-              </div>
-              <div className="text-[10px] text-slate-400">
-                {fmtRecoverySub(t.maxRecoveryDays, t.openDrawdown)}
-              </div>
-            </div>
-          </div>
-
-          {/* Hit rate & trading activity */}
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg bg-[#161e31] px-2.5 py-2">
-              <div className="text-[10px] text-slate-400">실전 방향 적중률</div>
-              <div className="mt-0.5 font-bold text-slate-100">{t.hitRatePct.toFixed(1)}%</div>
-            </div>
-            <div className="rounded-lg bg-[#161e31] px-2.5 py-2">
-              <div className="text-[10px] text-slate-400">연 평균 매매</div>
-              <div className="mt-0.5 font-bold text-slate-100">
-                {t.annualSwitches === 0 ? '0회 (존버)' : `${t.annualSwitches.toFixed(1)}회`}
-              </div>
-            </div>
+        {/* Row 1: MDD & Recovery (Rule 5: FIRST!) */}
+        <div className="mt-5 rounded-xl bg-[#0b101d] px-4 py-3.5">
+          <div className="text-[11px] font-semibold text-slate-400">최대 낙폭 (MDD) · 회복 기간</div>
+          <div className="mt-1 flex items-baseline gap-2.5">
+            <span className="text-2xl font-extrabold" style={{ color: meta.color }}>
+              {t.mddPct.toFixed(1)}%
+            </span>
+            <span className="text-sm font-semibold text-slate-300">
+              회복 {fmtRecovery(t.maxRecoveryDays, t.openDrawdown)}
+            </span>
           </div>
         </div>
 
-        {/* Returns BELOW MDD & Recovery */}
-        <div className="mt-3 border-t border-[#1e293b] pt-3">
+        {/* Row 2: Hit Rate */}
+        <div className="mt-4 flex items-center justify-between border-b border-[#1c263b] pb-3.5">
+          <span className="text-xs text-slate-400">실전 적중률</span>
+          <div className="text-right">
+            <span className="text-base font-bold text-white">{t.hitRatePct.toFixed(1)}%</span>
+            <span className="ml-2 text-xs text-slate-400">
+              {isAi ? `연 ${Math.round(t.annualSwitches)}회 매매` : '매매 0회'}
+            </span>
+          </div>
+        </div>
+
+        {/* Row 3: 1,000만 -> Final */}
+        <div className="mt-3.5">
           <div className="flex items-baseline justify-between">
-            <span className="text-[11px] text-slate-400">실전 연복리 / 최종액</span>
+            <span className="text-xs text-slate-400">1,000만 원 → 결과</span>
             <div className="text-right">
-              <span className="text-sm font-bold text-white">{t.cagrPct.toFixed(1)}%</span>
-              <span className="ml-1.5 text-[11px] text-slate-400">({fmtMan(t.finalValueKRW)})</span>
+              <span className="text-lg font-extrabold text-white">{fmtMan(t.finalValueKRW)}</span>
+              <span className="ml-1.5 text-xs font-semibold text-slate-400">
+                (연 {t.cagrPct.toFixed(1)}%)
+              </span>
             </div>
           </div>
           {withCost && typeof t.costDragKRW === 'number' && t.costDragKRW > 0 && (
-            <div className="mt-1 flex items-center justify-between text-[11px] text-rose-300/90">
-              <span>거래비용 손실</span>
-              <span className="font-semibold">-{fmtMan(t.costDragKRW)}</span>
-            </div>
-          )}
-          {isAi && tr && (
-            <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
-              <span>모의고사(학습) 성적</span>
-              <span>
-                MDD {tr.mddPct.toFixed(1)}% · 연 {tr.cagrPct.toFixed(1)}%
-              </span>
+            <div className="mt-1 text-right text-[11px] font-medium text-rose-300/90">
+              수수료·슬리피지로 -{fmtMan(t.costDragKRW)} 차감됨
             </div>
           )}
         </div>
@@ -255,202 +244,144 @@ export default function AiPredictionApp() {
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#1f2a40] bg-[#0b0f19]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <a
-              href="../"
-              className="flex items-center gap-1 rounded-lg border border-[#24324d] bg-[#131a2a] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-sky-500/50 hover:text-white"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              실험실 홈
-            </a>
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400">
-                <Brain className="h-4 w-4" />
-              </div>
-              <div>
-                <h1 className="text-sm font-bold text-white sm:text-base">
-                  AI로 주가 예측, 실전에서 가능할까?
-                </h1>
-                <p className="text-[11px] text-slate-400">
-                  나스닥100({report.configSnapshot.dataStartDate} ~ {report.configSnapshot.dataEndDate}) · 익일 시가 체결 · 원화 환산
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <span className="rounded-full border border-[#26334d] bg-[#131a2a] px-2.5 py-1 text-[11px] font-medium text-slate-300">
-            초기 1,000만 원 · 배당세 15% · {withCost ? '실제 비용 반영' : '거래비용 0원'}
+      {/* Minimal Header */}
+      <header className="border-b border-[#1a2438] bg-[#0b0f19]/95">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <a
+            href="../"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324d] bg-[#131a2a] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-sky-500/50 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            실험실 홈
+          </a>
+          <span className="text-xs text-slate-400">
+            나스닥100 · 초기 1,000만 원 · 원화 환산 · 배당세 15%
           </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {/* Verdict Banner */}
-        <section className="rounded-2xl border border-rose-500/30 bg-gradient-to-r from-rose-500/10 via-[#131a2a] to-[#111726] p-4 sm:p-5">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
-            <div className="space-y-1">
-              <div className="text-sm font-bold text-white sm:text-base">
-                [{activeMode.label}] 핵심 결론:{' '}
-                {aiLostToBh
-                  ? '모의고사(과거)에선 화려했지만 실전(미래) 적중률은 동전 던지기 수준이었습니다'
-                  : '분할 시점을 바꿔 확인해도 AI는 잦은 매매와 거래비용, 비정상성 한계에 직면합니다'}
-              </div>
-              <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-                {rfTrain ? (
-                  <>
-                    머신러닝 AI는 학습 구간에서 적중률 <strong className="text-amber-300">{rfTrain.hitRatePct.toFixed(1)}%</strong> · 연복리{' '}
-                    <strong className="text-amber-300">{rfTrain.cagrPct.toFixed(1)}%</strong>를 찍었지만, 한 번도 못 본 실전 구간에서는 적중률{' '}
-                    <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong> · MDD{' '}
-                    <strong className="text-rose-300">{rfTest.mddPct.toFixed(1)}%</strong>로 무너졌습니다.{' '}
-                  </>
-                ) : (
-                  <>
-                    매년 직전 10년 데이터로 AI를 새로 학습시켜도 실전 적중률은{' '}
-                    <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong>(머신러닝) /{' '}
-                    <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>(딥러닝)에 머물렀습니다.{' '}
-                  </>
-                )}
-                아래에서 기준 연도를 직접 바꿔가며 체리피킹 여부를 확인해 보세요.
-              </p>
-            </div>
-          </div>
+      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+        {/* Hero Verdict (10-second takeaway) */}
+        <section className="space-y-3 text-center sm:text-left">
+          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            AI로 주가 예측, 실전에서 가능할까?
+          </h1>
+          <p className="text-base font-bold text-rose-300 sm:text-lg">
+            모의고사(과거)에선 천재였지만, 실전(미래)에선 그냥 존버를 이기지 못했습니다.
+          </p>
+          <p className="text-sm text-slate-400">
+            {rfTrain ? (
+              <>
+                <strong className="text-slate-200">{yearLabel}</strong> 기준 · 머신러닝 AI는 학습 때{' '}
+                <strong className="text-amber-300">{rfTrain.hitRatePct.toFixed(0)}%</strong>를 맞혔지만 실전에선{' '}
+                <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong>(동전 던지기 수준)에 그쳤고, 딥러닝 AI도{' '}
+                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>로 존버({fmtMan(bhTest.finalValueKRW)})에 완패했습니다.
+              </>
+            ) : (
+              <>
+                매년 직전 10년 데이터로 새로 학습시켜도 실전 적중률은 머신러닝{' '}
+                <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong> · 딥러닝{' '}
+                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>에 머물렀습니다.
+              </>
+            )}
+          </p>
         </section>
 
-        {/* Controls Bar: Split Presets + Cost Toggle + View Toggle */}
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="mb-1.5 text-[11px] font-semibold text-slate-400">
-              과거 / 미래 분할 시점 (체리피킹 방지용 5종 검증)
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {report.modes.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => setModeId(m.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    m.id === modeId
-                      ? 'bg-sky-500 text-white shadow-sm shadow-sky-500/30'
-                      : 'border border-[#24324d] bg-[#0b101d] text-slate-300 hover:border-sky-500/40 hover:text-white'
-                  }`}
-                >
-                  {m.id === 'walk_forward'
-                    ? '매년 재학습 (WF)'
-                    : m.id.replace('split_', '') + '년 분할'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setWithCost((v) => !v)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                withCost
-                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
-                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-              }`}
-            >
-              {withCost ? '실제 비용 ON (수수료·슬리피지)' : '거래비용 0원 (이상향)'}
-            </button>
-
-            {!activeMode.isWalkForward && (
+        {/* Simple Control Strip */}
+        <section className="flex flex-col gap-3 rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-semibold text-slate-400">기준 연도:</span>
+            {report.modes.map((m) => (
               <button
-                onClick={() => setZoomTestOnly((v) => !v)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  zoomTestOnly
-                    ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                    : 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                key={m.id}
+                onClick={() => setModeId(m.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  m.id === modeId
+                    ? 'bg-sky-500 text-white'
+                    : 'bg-[#0b101d] text-slate-300 hover:bg-[#1a2438] hover:text-white'
                 }`}
               >
-                {zoomTestOnly ? '실전 구간만 보기 (1,000만 시작)' : '모의고사 + 실전 전체 (과적합 포함)'}
+                {MODE_SHORT_LABEL[m.id] ?? m.label}
               </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setWithCost((v) => !v)}
+            className={`inline-flex shrink-0 items-center justify-center rounded-lg border px-3.5 py-1.5 text-xs font-bold transition ${
+              withCost
+                ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+            }`}
+          >
+            실제 수수료 반영: {withCost ? 'ON' : 'OFF (0원)'}
+          </button>
+        </section>
+
+        {/* 3 Clean Comparison Cards ONLY */}
+        <section className="grid gap-4 md:grid-cols-3">
+          {coreMetas.map(renderSimpleCard)}
+        </section>
+
+        {/* Single Uncluttered Chart (3 lines ONLY) */}
+        <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-white sm:text-lg">
+                {effectiveScope === 'test'
+                  ? `실전 수익 비교 (${activeMode.testStartDate.slice(0, 4)}~${activeMode.testEndDate.slice(0, 4)})`
+                  : '모의고사(과거) vs 실전(미래) 전체 흐름 (로그 스케일)'}
+              </h2>
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-300">
+                {coreMetas.map((m) => (
+                  <span key={m.id} className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: m.color }} />
+                    {m.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {!activeMode.isWalkForward && (
+              <div className="inline-flex rounded-lg border border-[#24324d] bg-[#0b101d] p-0.5 text-xs">
+                <button
+                  onClick={() => setChartScope('test')}
+                  className={`rounded-md px-3 py-1.5 font-semibold transition ${
+                    chartScope === 'test' ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  실전 구간 (1,000만 시작)
+                </button>
+                <button
+                  onClick={() => setChartScope('full')}
+                  className={`rounded-md px-3 py-1.5 font-semibold transition ${
+                    chartScope === 'full' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  모의고사 포함 전체
+                </button>
+              </div>
             )}
           </div>
-        </section>
 
-        {/* Risk-First Summary Cards */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <TrendingDown className="h-4 w-4 text-rose-400" />
-              실전 검증 구간 핵심 성적표 ({activeMode.testStartDate} ~ {activeMode.testEndDate})
-            </h2>
-            <button
-              onClick={() => setShowRegRf((v) => !v)}
-              className="flex items-center gap-1 rounded-lg border border-[#24324d] bg-[#111726] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white"
-            >
-              {showRegRf ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              규제 머신러닝 AI (얕은 트리) {showRegRf ? '숨기기' : '함께 보기'}
-            </button>
-          </div>
-          <div className={`grid gap-4 sm:grid-cols-2 ${showRegRf ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
-            {visibleMetas.map(renderRiskCard)}
-          </div>
-        </section>
-
-        {/* Main Interactive Line Chart */}
-        <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 sm:p-6">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-base font-bold text-white">
-                {activeMode.isWalkForward
-                  ? '매년 재학습 (Walk-Forward) 실전 자산 곡선 (2010~2026)'
-                  : zoomTestOnly
-                    ? `실전 검증 구간 자산 곡선 (${activeMode.testStartDate} ~ ${activeMode.testEndDate})`
-                    : '모의고사(과거 학습) vs 실전 수능(미래 검증) 반전 그래프'}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                {!activeMode.isWalkForward && !zoomTestOnly
-                  ? '초기 1,000만 원 기준 (로그 스케일) · 학습 구간 과적합 폭주로 단위가 억~조 원까지 커집니다'
-                  : '실전 시작일 1,000만 원 리베이스 기준 · 범례를 클릭하면 선을 켜고 끌 수 있습니다'}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {visibleMetas.map((meta) => {
-                const off = !!hiddenLines[meta.id];
-                return (
-                  <button
-                    key={meta.id}
-                    onClick={() => toggleLine(meta.id)}
-                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                      off
-                        ? 'border-[#24324d] bg-[#0b101d] text-slate-500 opacity-60'
-                        : 'border-white/10 bg-[#1a2234] text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: off ? '#475569' : meta.color }}
-                    />
-                    {meta.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="h-[360px] w-full sm:h-[420px]">
+          <div className="h-[320px] w-full sm:h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 18, right: 20, left: 6, bottom: 8 }}>
+              <LineChart data={chartData} margin={{ top: 16, right: 16, left: 4, bottom: 6 }}>
                 <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={(d: string) => d.slice(0, 4)}
-                  minTickGap={36}
+                  minTickGap={40}
                   stroke="#64748b"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
+                  tick={{ fill: '#94a3b8', fontSize: 12 }}
                 />
                 <YAxis
-                  scale={!activeMode.isWalkForward && !zoomTestOnly ? 'log' : 'auto'}
+                  scale={effectiveScope === 'full' ? 'log' : 'auto'}
                   domain={['auto', 'auto']}
                   tickFormatter={(v: number) => fmtAxisKRW(v)}
                   stroke="#64748b"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  width={76}
+                  tick={{ fill: '#94a3b8', fontSize: 12 }}
+                  width={72}
                 />
                 <Tooltip
                   contentStyle={{
@@ -480,175 +411,293 @@ export default function AiPredictionApp() {
                     }}
                   />
                 )}
-                {!hiddenLines.buy_hold && (
-                  <Line type="monotone" dataKey="buy_hold" stroke="#10b981" strokeWidth={2.4} dot={false} isAnimationActive={false} />
-                )}
-                {!hiddenLines.ma200 && (
-                  <Line type="monotone" dataKey="ma200" stroke="#38bdf8" strokeWidth={2} strokeDasharray="5 3" dot={false} isAnimationActive={false} />
-                )}
-                {showRegRf && !hiddenLines.rf_reg && (
-                  <Line type="monotone" dataKey="rf_reg" stroke={regMeta.color} strokeWidth={1.8} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
-                )}
-                {!hiddenLines.mlp && (
-                  <Line type="monotone" dataKey="mlp" stroke="#a855f7" strokeWidth={2.1} dot={false} isAnimationActive={false} />
-                )}
-                {!hiddenLines.rf_deep && (
-                  <Line type="monotone" dataKey="rf_deep" stroke="#f43f5e" strokeWidth={2.3} dot={false} isAnimationActive={false} />
-                )}
+                <Line
+                  type="monotone"
+                  dataKey="buy_hold"
+                  stroke="#10b981"
+                  strokeWidth={2.8}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="rf_deep"
+                  stroke="#f43f5e"
+                  strokeWidth={2.4}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="mlp"
+                  stroke="#a855f7"
+                  strokeWidth={2.2}
+                  dot={false}
+                  isAnimationActive={false}
+                />
               </LineChart>
             </ResponsiveContainer>
           </div>
+
+          <p className="mt-4 rounded-xl bg-[#0b101d] px-4 py-3 text-xs leading-relaxed text-slate-300">
+            {effectiveScope === 'test'
+              ? `같은 날 1,000만 원으로 출발했을 때, 예측을 0번 한 '그냥 존버'(${fmtMan(bhTest.finalValueKRW)})가 1년에 약 ${Math.round(rfTest.annualSwitches)}번씩 사고판 AI(${fmtMan(rfTest.finalValueKRW)} · ${fmtMan(mlpTest.finalValueKRW)})를 크게 앞섰습니다.`
+              : `노란 점선 왼쪽(과거 학습)에선 AI가 잡음까지 외워 억~조 단위로 폭주하지만, 실전 시험장(오른쪽)을 넘는 순간 급격히 평평해지며 무너집니다.`}
+          </p>
         </section>
 
-        {/* Out-of-Sample Rolling Table (Rule 3 & Rule 5: MDD & Recovery FIRST) */}
-        <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 sm:p-6">
-          <h2 className="text-base font-bold text-white">
-            실전 구간 롤링 백테스트 (3년 롤링 · 1개월 이동)
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            단일 시작일 편차를 없앤 결과입니다. <strong>MDD·회복 기간</strong>을 수익률보다 먼저 배치했습니다.
-          </p>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#24324d] text-[11px] text-slate-400">
-                  <th className="py-2.5 pr-3">전략</th>
-                  <th className="px-2 py-2.5 text-right">구간 수</th>
-                  <th className="px-2 py-2.5 text-right text-rose-300">MDD 중앙</th>
-                  <th className="px-2 py-2.5 text-right text-rose-400">MDD 하위10%</th>
-                  <th className="px-2 py-2.5 text-right">회복 중앙(일)</th>
-                  <th className="px-2 py-2.5 text-right">회복 상위10%(일)</th>
-                  <th className="px-2 py-2.5 text-right">연복리 중앙</th>
-                  <th className="px-2 py-2.5 text-right">연복리 하위10%</th>
-                  <th className="py-2.5 pl-2 text-right">3년 평가 중앙</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1a2438]">
-                {visibleMetas.map((meta) => {
-                  const r = variant.models[meta.id].rolling3Y;
-                  if (!r) return null;
-                  return (
-                    <tr key={meta.id} className="hover:bg-white/[0.02]">
-                      <td className="py-2.5 pr-3 font-semibold text-white">
-                        <span
-                          className="mr-2 inline-block h-2 w-2 rounded-full"
-                          style={{ backgroundColor: meta.color }}
-                        />
-                        {meta.label}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-400">{r.windows}개</td>
-                      <td className="px-2 py-2.5 text-right font-bold text-rose-300">{r.mddMedianPct.toFixed(1)}%</td>
-                      <td className="px-2 py-2.5 text-right font-bold text-rose-400">{r.mddP10Pct.toFixed(1)}%</td>
-                      <td className="px-2 py-2.5 text-right text-slate-200">{r.maxRecoveryMedianDays.toLocaleString()}일</td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">{r.maxRecoveryP10Days.toLocaleString()}일</td>
-                      <td className="px-2 py-2.5 text-right font-semibold text-sky-300">{r.cagrMedianPct.toFixed(1)}%</td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">{r.cagrP10Pct.toFixed(1)}%</td>
-                      <td className="py-2.5 pl-2 text-right text-slate-200">{fmtMan(r.finalMedianKRW)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        {/* Progressive Disclosure Accordions (Collapsed by default) */}
+        <section className="space-y-3">
+          {/* Accordion 1: Detailed Verification Data */}
+          <div className="rounded-2xl border border-[#1f2a40] bg-[#111726]">
+            <button
+              onClick={() => setShowDetails((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-white/[0.02]"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <BarChart3 className="h-4 w-4 text-sky-400" />
+                상세 검증 데이터 보기
+                <span className="hidden text-xs font-normal text-slate-400 sm:inline">
+                  (3년 롤링 · 4대 위기 · 200일선/규제 AI 포함)
+                </span>
+              </span>
+              {showDetails ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+              )}
+            </button>
 
-        {/* 4 Major Crises Table (Rule 4 & Rule 5) */}
-        <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-4 sm:p-6">
-          <h2 className="text-base font-bold text-white">4대 주요 위기 국면별 성과 (2000 · 2008 · 2020 · 2022)</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            각 위기가 학습(모의고사)에 포함됐는지, 실전(검증)에 속하는지 함께 표시했습니다.
-          </p>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {variant.models.buy_hold.crises.map((c, idx) => {
-              const badge = PHASE_LABEL[c.phase] ?? PHASE_LABEL['n/a'];
-              return (
-                <div key={c.id} className="rounded-xl border border-[#1e293b] bg-[#0d1321] p-4">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <div className="text-sm font-bold text-white">
-                      {c.year} {c.name}
-                    </div>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
-                      {badge.text}
-                    </span>
-                  </div>
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-[#1f2a40] text-[10px] text-slate-500">
-                        <th className="py-1 text-left">전략</th>
-                        <th className="py-1 text-right">MDD</th>
-                        <th className="py-1 text-right">회복(일)</th>
-                        <th className="py-1 text-right">구간 수익률</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#172033]">
-                      {visibleMetas.map((meta) => {
-                        const cs = variant.models[meta.id].crises[idx];
-                        if (!cs || cs.phase === 'n/a') {
+            {showDetails && (
+              <div className="space-y-6 border-t border-[#1e293b] px-5 py-5">
+                {/* Full 5-model summary */}
+                <div>
+                  <h3 className="mb-2 text-xs font-bold text-slate-200">
+                    전체 5개 전략 비교 (단순 200일선 · 규제 AI 포함)
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[600px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#24324d] text-[11px] text-slate-400">
+                          <th className="py-2 pr-3">전략</th>
+                          <th className="px-2 py-2 text-right text-rose-300">MDD</th>
+                          <th className="px-2 py-2 text-right">회복(일)</th>
+                          <th className="px-2 py-2 text-right">적중률</th>
+                          <th className="px-2 py-2 text-right">연 매매</th>
+                          <th className="px-2 py-2 text-right">연복리</th>
+                          <th className="py-2 pl-2 text-right">최종액</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1a2438]">
+                        {report.modelsMeta.map((meta) => {
+                          const t = variant.models[meta.id].test;
                           return (
                             <tr key={meta.id}>
-                              <td className="py-1.5 text-slate-400">{meta.label}</td>
-                              <td colSpan={3} className="py-1.5 text-right text-slate-600">
-                                평가 구간 외
+                              <td className="py-2 pr-3 font-semibold text-white">
+                                <span
+                                  className="mr-2 inline-block h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: meta.color }}
+                                />
+                                {meta.label}
+                                <span className="ml-1.5 text-[10px] font-normal text-slate-500">
+                                  {meta.subtitle}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2 text-right font-bold text-rose-300">
+                                {t.mddPct.toFixed(1)}%
+                              </td>
+                              <td className="px-2 py-2 text-right text-slate-200">
+                                {fmtRecovery(t.maxRecoveryDays, t.openDrawdown)}
+                              </td>
+                              <td className="px-2 py-2 text-right text-slate-200">
+                                {t.hitRatePct.toFixed(1)}%
+                              </td>
+                              <td className="px-2 py-2 text-right text-slate-300">
+                                {t.annualSwitches.toFixed(1)}회
+                              </td>
+                              <td className="px-2 py-2 text-right font-semibold text-sky-300">
+                                {t.cagrPct.toFixed(1)}%
+                              </td>
+                              <td className="py-2 pl-2 text-right text-slate-200">
+                                {fmtMan(t.finalValueKRW)}
                               </td>
                             </tr>
                           );
-                        }
-                        return (
-                          <tr key={meta.id}>
-                            <td className="py-1.5 font-medium text-slate-200">{meta.label}</td>
-                            <td className="py-1.5 text-right font-bold text-rose-300">{cs.mddPct.toFixed(1)}%</td>
-                            <td className="py-1.5 text-right text-slate-300">{cs.maxRecoveryDays}일</td>
-                            <td
-                              className={`py-1.5 text-right font-semibold ${
-                                cs.periodReturnPct >= 0 ? 'text-emerald-400' : 'text-slate-300'
-                              }`}
-                            >
-                              {cs.periodReturnPct >= 0 ? '+' : ''}
-                              {cs.periodReturnPct.toFixed(1)}%
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
 
-        {/* Transparent Methodology Card */}
-        <section className="rounded-2xl border border-[#1f2a40] bg-[#0f1523] p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-            <Info className="h-4 w-4 text-sky-400" />
-            어떻게 공정하게 학습·검증했나요? (미래 참조 0%)
-          </div>
-          <div className="grid gap-4 text-xs leading-relaxed text-slate-300 md:grid-cols-2">
-            <div className="space-y-2">
-              <p>
-                <strong className="text-white">왜 장 마감(종가) 데이터 17개를 쓰나요?</strong>
-                <br />
-                하루 장이 끝난 시점(t일)에 실제로 알 수 있는 모든 정보만 모아 &ldquo;내일 시가 → 모레 시가&rdquo; 방향을 예측하고,{' '}
-                <strong className="text-sky-300">익일 시가(next_open)</strong>에 체결해야 미래 참조 없이 실전과 동일한 검증이 됩니다.
-              </p>
-              <p>
-                <strong className="text-white">비용·세금 기준 (backtest_config.json):</strong>
-                <br />
-                원화(KRW) 환노출 · 미국 배당세 {(report.configSnapshot.usDividendTaxRate * 100).toFixed(0)}% · 편도 수수료{' '}
-                {report.configSnapshot.commissionOneWayPct}% · 슬리피지 평시 {report.configSnapshot.slippageNormalPct}% / 급락(VIX≥
-                {report.configSnapshot.stressVixThreshold}) {report.configSnapshot.slippageStressPct}% · QQQ 연보수{' '}
-                {report.configSnapshot.terQqqAnnualPct}%.
-              </p>
-            </div>
-            <div className="space-y-1.5 rounded-xl border border-[#1e293b] bg-[#0b101d] p-3.5">
-              <div className="mb-1 font-bold text-slate-200">입력 피처 17개 (4개 그룹)</div>
-              {FEATURE_GROUPS.map((g) => (
-                <div key={g.name}>
-                  <span className="font-semibold text-sky-300">{g.name}:</span>{' '}
-                  <span className="text-slate-400">{g.items}</span>
+                {/* Rolling 3Y Table */}
+                <div>
+                  <h3 className="mb-2 text-xs font-bold text-slate-200">
+                    실전 구간 3년 롤링 백테스트 (1개월 이동 · MDD/회복 우선)
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#24324d] text-[11px] text-slate-400">
+                          <th className="py-2 pr-3">전략</th>
+                          <th className="px-2 py-2 text-right">구간</th>
+                          <th className="px-2 py-2 text-right text-rose-300">MDD 중앙</th>
+                          <th className="px-2 py-2 text-right text-rose-400">MDD 하위10%</th>
+                          <th className="px-2 py-2 text-right">회복 중앙</th>
+                          <th className="px-2 py-2 text-right">회복 상위10%</th>
+                          <th className="px-2 py-2 text-right">연복리 중앙</th>
+                          <th className="py-2 pl-2 text-right">연복리 하위10%</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1a2438]">
+                        {report.modelsMeta.map((meta) => {
+                          const r = variant.models[meta.id].rolling3Y;
+                          if (!r) return null;
+                          return (
+                            <tr key={meta.id}>
+                              <td className="py-2 pr-3 font-semibold text-white">{meta.label}</td>
+                              <td className="px-2 py-2 text-right text-slate-400">{r.windows}개</td>
+                              <td className="px-2 py-2 text-right font-bold text-rose-300">
+                                {r.mddMedianPct.toFixed(1)}%
+                              </td>
+                              <td className="px-2 py-2 text-right font-bold text-rose-400">
+                                {r.mddP10Pct.toFixed(1)}%
+                              </td>
+                              <td className="px-2 py-2 text-right text-slate-200">
+                                {r.maxRecoveryMedianDays}일
+                              </td>
+                              <td className="px-2 py-2 text-right text-slate-300">
+                                {r.maxRecoveryP10Days}일
+                              </td>
+                              <td className="px-2 py-2 text-right font-semibold text-sky-300">
+                                {r.cagrMedianPct.toFixed(1)}%
+                              </td>
+                              <td className="py-2 pl-2 text-right text-slate-300">
+                                {r.cagrP10Pct.toFixed(1)}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              ))}
-            </div>
+
+                {/* 4 Major Crises */}
+                <div>
+                  <h3 className="mb-2 text-xs font-bold text-slate-200">
+                    4대 위기 국면별 성과 (2000 · 2008 · 2020 · 2022)
+                  </h3>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {variant.models.buy_hold.crises.map((c, idx) => {
+                      const badge = PHASE_LABEL[c.phase] ?? PHASE_LABEL['n/a'];
+                      return (
+                        <div key={c.id} className="rounded-xl border border-[#1e293b] bg-[#0b101d] p-3.5">
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-bold text-white">
+                              {c.year} {c.name}
+                            </span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
+                              {badge.text}
+                            </span>
+                          </div>
+                          <table className="w-full text-[11px]">
+                            <thead>
+                              <tr className="border-b border-[#1f2a40] text-[10px] text-slate-500">
+                                <th className="py-1 text-left">전략</th>
+                                <th className="py-1 text-right">MDD</th>
+                                <th className="py-1 text-right">회복</th>
+                                <th className="py-1 text-right">수익률</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#162033]">
+                              {coreMetas.map((meta) => {
+                                const cs = variant.models[meta.id].crises[idx];
+                                if (!cs || cs.phase === 'n/a') {
+                                  return (
+                                    <tr key={meta.id}>
+                                      <td className="py-1 text-slate-400">{meta.label}</td>
+                                      <td colSpan={3} className="py-1 text-right text-slate-600">
+                                        구간 외
+                                      </td>
+                                    </tr>
+                                  );
+                                }
+                                return (
+                                  <tr key={meta.id}>
+                                    <td className="py-1 text-slate-200">{meta.label}</td>
+                                    <td className="py-1 text-right font-bold text-rose-300">
+                                      {cs.mddPct.toFixed(1)}%
+                                    </td>
+                                    <td className="py-1 text-right text-slate-300">
+                                      {cs.maxRecoveryDays}일
+                                    </td>
+                                    <td
+                                      className={`py-1 text-right font-semibold ${
+                                        cs.periodReturnPct >= 0 ? 'text-emerald-400' : 'text-slate-300'
+                                      }`}
+                                    >
+                                      {cs.periodReturnPct >= 0 ? '+' : ''}
+                                      {cs.periodReturnPct.toFixed(1)}%
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Accordion 2: Methodology */}
+          <div className="rounded-2xl border border-[#1f2a40] bg-[#111726]">
+            <button
+              onClick={() => setShowMethod((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-white/[0.02]"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <Info className="h-4 w-4 text-sky-400" />
+                실험 기준 &amp; 입력 데이터 17개 보기
+              </span>
+              {showMethod ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+              )}
+            </button>
+
+            {showMethod && (
+              <div className="grid gap-4 border-t border-[#1e293b] px-5 py-5 text-xs leading-relaxed text-slate-300 md:grid-cols-2">
+                <div className="space-y-2">
+                  <p>
+                    <strong className="text-white">공정 검증 원칙 (미래 참조 0%)</strong>
+                    <br />t일 장 마감까지 확정된 정보만 AI에 입력해 &ldquo;내일 시가 → 모레 시가&rdquo; 방향을 예측하고,{' '}
+                    <strong className="text-sky-300">익일 시가(next_open)</strong>에 체결했습니다. 정규화 통계도 학습 구간 것만 사용했습니다.
+                  </p>
+                  <p>
+                    <strong className="text-white">비용·세금 기준 (backtest_config.json)</strong>
+                    <br />
+                    원화(KRW) 환노출 · 미국 배당세 {(report.configSnapshot.usDividendTaxRate * 100).toFixed(0)}% · 편도 수수료{' '}
+                    {report.configSnapshot.commissionOneWayPct}% · 슬리피지 평시 {report.configSnapshot.slippageNormalPct}% / 급락(VIX≥
+                    {report.configSnapshot.stressVixThreshold}) {report.configSnapshot.slippageStressPct}% · QQQ 연보수{' '}
+                    {report.configSnapshot.terQqqAnnualPct}%.
+                  </p>
+                </div>
+                <div className="space-y-1.5 rounded-xl bg-[#0b101d] p-4">
+                  <div className="mb-1 font-bold text-slate-200">입력 피처 17개 (4개 그룹)</div>
+                  {FEATURE_GROUPS.map((g) => (
+                    <div key={g.name}>
+                      <span className="font-semibold text-sky-300">{g.name}:</span>{' '}
+                      <span className="text-slate-400">{g.items}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </main>
