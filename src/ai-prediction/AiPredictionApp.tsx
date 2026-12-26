@@ -254,10 +254,18 @@ export default function AiPredictionApp() {
         {/* Row 3 (Bottom: Clarified Hit Rate) */}
         <div className="mt-4 flex items-center justify-between pt-0.5">
           <div>
-            <div className="text-xs font-semibold text-slate-300">실전 방향 적중률</div>
-            <div className="text-[10px] text-slate-500">내일 등락 맞힌 비율</div>
+            <div className="text-xs font-semibold text-slate-300">주가 예상 적중률</div>
+            <div className="text-[10px] text-slate-500">
+              {isAi
+                ? '내일 등락 맞힌 비율'
+                : `참고: 실제 상승일 ${t.hitRatePct.toFixed(1)}%`}
+            </div>
           </div>
-          <span className="text-lg font-bold text-white">{t.hitRatePct.toFixed(1)}%</span>
+          {isAi ? (
+            <span className="text-lg font-bold text-white">{t.hitRatePct.toFixed(1)}%</span>
+          ) : (
+            <span className="text-sm font-semibold text-slate-400">예측 안 함</span>
+          )}
         </div>
       </div>
     );
@@ -293,14 +301,14 @@ export default function AiPredictionApp() {
           <p className="text-sm text-slate-400">
             {rfTrain ? (
               <>
-                <strong className="text-slate-200">{yearLabel}</strong> 기준 · 머신러닝 AI는 학습 때{' '}
-                <strong className="text-amber-300">{rfTrain.hitRatePct.toFixed(0)}%</strong>를 맞혔지만 실전에선{' '}
+                <strong className="text-slate-200">{yearLabel}</strong> 기준 · 머신러닝 AI는 학습 때 주가 예상 적중률{' '}
+                <strong className="text-amber-300">{rfTrain.hitRatePct.toFixed(0)}%</strong>를 기록했지만 실전에선{' '}
                 <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong>(동전 던지기 수준)에 그쳤고, 딥러닝 AI도{' '}
                 <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>로 존버({fmtMan(bhTest.finalValueKRW)})에 완패했습니다.
               </>
             ) : (
               <>
-                매년 직전 10년 데이터로 새로 학습시켜도 실전 적중률은 머신러닝{' '}
+                매년 직전 10년 데이터로 새로 학습시켜도 실전 주가 예상 적중률은 머신러닝{' '}
                 <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong> · 딥러닝{' '}
                 <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>에 머물렀습니다.
               </>
@@ -503,7 +511,7 @@ export default function AiPredictionApp() {
                           <th className="py-2 pr-3">전략</th>
                           <th className="px-2 py-2 text-right text-rose-300">MDD</th>
                           <th className="px-2 py-2 text-right">회복(일)</th>
-                          <th className="px-2 py-2 text-right">적중률</th>
+                          <th className="px-2 py-2 text-right">예상 적중률</th>
                           <th className="px-2 py-2 text-right">연 매매</th>
                           <th className="px-2 py-2 text-right">연복리</th>
                           <th className="py-2 pl-2 text-right">최종액</th>
@@ -531,7 +539,11 @@ export default function AiPredictionApp() {
                                 {fmtRecovery(t.maxRecoveryDays, t.openDrawdown)}
                               </td>
                               <td className="px-2 py-2 text-right text-slate-200">
-                                {t.hitRatePct.toFixed(1)}%
+                                {meta.id === 'buy_hold' ? (
+                                  <span className="text-slate-500">-</span>
+                                ) : (
+                                  `${t.hitRatePct.toFixed(1)}%`
+                                )}
                               </td>
                               <td className="px-2 py-2 text-right text-slate-300">
                                 {t.annualSwitches.toFixed(1)}회
