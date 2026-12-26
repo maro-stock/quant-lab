@@ -1,0 +1,109 @@
+{
+  "execution": {
+    "fill_price": "next_open",
+    "signal_lag_days": 1,
+    "prevent_lookahead": true
+  },
+  "account_and_costs": {
+    "currency": "KRW",
+    "fx_exposure": "unhedged",
+    "default_account": "pension",
+    "initial_capital_krw": 10000000,
+    "us_dividend_tax_rate": 0.15,
+    "gold_dividend_tax_rate": 0.0,
+    "securities_transaction_tax": 0.0,
+    "commission_one_way_pct": 0.01,
+    "slippage_normal_one_way_pct": 0.04,
+    "slippage_stress_one_way_pct": 0.12,
+    "stress_vix_threshold": 25,
+    "always_stress_assets": ["gold"],
+    "ter_annual_pct": {
+      "qqq": 0.15,
+      "spy": 0.12,
+      "schd": 0.18,
+      "gold": 0.2,
+      "cd": 0.04,
+      "sgov": 0.09
+    },
+    "skip_ter_for_kr_actual_etf": true,
+    "max_annual_rebalances": 18
+  },
+  "rolling": {
+    "enabled": true,
+    "slide_step_trading_days": 21,
+    "windows_years": {
+      "isa": 3,
+      "schd_real_only": 5,
+      "mid_long": 10,
+      "pension_long": 20
+    },
+    "required_metrics": ["median", "p10", "min"],
+    "include_open_drawdown_in_ttr": true
+  },
+  "periods": {
+    "full": {
+      "start_date": "1999-03-10",
+      "end_date": "2026-12-21"
+    },
+    "real_schd_only": {
+      "start_date": "2012-01-03",
+      "end_date": "2026-12-21"
+    },
+    "train": {
+      "start_date": "1999-03-10",
+      "end_date": "2017-12-31"
+    },
+    "validation": {
+      "start_date": "2018-01-01",
+      "end_date": "2026-12-21"
+    }
+  },
+  "crisis_periods": [
+    {
+      "id": "dotcom",
+      "year": 2000,
+      "name": "닷컴 버블",
+      "start_date": "2000-03-01",
+      "end_date": "2002-10-31"
+    },
+    {
+      "id": "gfc",
+      "year": 2008,
+      "name": "글로벌 금융위기",
+      "start_date": "2007-10-01",
+      "end_date": "2009-03-31"
+    },
+    {
+      "id": "covid",
+      "year": 2020,
+      "name": "코로나 쇼크",
+      "start_date": "2020-02-15",
+      "end_date": "2020-06-30"
+    },
+    {
+      "id": "inflation2022",
+      "year": 2022,
+      "name": "2022 인플레 하락장",
+      "start_date": "2022-01-01",
+      "end_date": "2022-12-31"
+    }
+  ],
+  "scoring_weights": {
+    "cagr": 0.3,
+    "mdd": 0.25,
+    "ttr": 0.2,
+    "plateau": 0.25
+  },
+  "reporting": {
+    "always_show_mdd_and_ttr_before_returns": true,
+    "metric_display_order": [
+      "mdd",
+      "max_recovery_days",
+      "p10_return",
+      "median_cagr",
+      "median_final_krw",
+      "annual_rebalances"
+    ],
+    "data_path": "public/data/market-data.json"
+  }
+}
