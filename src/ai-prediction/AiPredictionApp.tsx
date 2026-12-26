@@ -197,75 +197,75 @@ export default function AiPredictionApp() {
           </p>
         </div>
 
-        {/* Row 1 (Rule 5: MDD & Recovery FIRST, compact bar) */}
-        <div className="mt-4 flex items-center justify-between rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
-          <span className="text-slate-400">최대 낙폭(MDD)</span>
-          <div className="flex items-center gap-2 whitespace-nowrap">
-            <span className="text-sm font-extrabold" style={{ color: meta.color }}>
-              {t.mddPct.toFixed(1)}%
-            </span>
-            <span className="text-slate-500">·</span>
-            <span className="font-semibold text-slate-300">
-              회복 {fmtRecovery(t.maxRecoveryDays, t.openDrawdown)}
-            </span>
-          </div>
-        </div>
-
-        {/* Row 2 (Hero Highlight: Returns & Final Value) */}
-        <div
-          className={`mt-3.5 rounded-xl border px-4 py-4 ${
-            isWinner
-              ? 'border-emerald-500/40 bg-gradient-to-br from-emerald-500/15 to-[#0b101d]'
-              : 'border-white/10 bg-gradient-to-br from-white/[0.06] to-[#0b101d]'
-          }`}
-        >
-          <div className="text-[11px] font-semibold text-slate-300">
-            1,000만 원 → 실전 결과
-          </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span
-              className="whitespace-nowrap text-3xl font-black tracking-tight"
-              style={{ color: isWinner ? '#34d399' : '#f8fafc' }}
-            >
-              연 {t.cagrPct >= 0 ? '+' : ''}
-              {t.cagrPct.toFixed(1)}%
-            </span>
-            <span className="whitespace-nowrap text-xl font-extrabold text-slate-100">
-              {fmtMan(t.finalValueKRW)}
-            </span>
-          </div>
-          <div className="mt-2 text-[11px] font-medium">
-            {isAi ? (
-              withCost && typeof t.costDragKRW === 'number' && t.costDragKRW > 0 ? (
-                <span className="text-rose-300">
-                  연 {Math.round(t.annualSwitches)}회 잦은 매매 → 비용 -{fmtMan(t.costDragKRW)}
+        {/* Uniform 3-row metric stack: Returns -> MDD -> Hit Rate */}
+        <div className="mt-4 space-y-2.5">
+          {/* Row 1: Returns (same size & accent color as MDD, positioned FIRST) */}
+          <div className="rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-400">실전 수익률</span>
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <span className="text-sm font-extrabold" style={{ color: meta.color }}>
+                  연 {t.cagrPct >= 0 ? '+' : ''}
+                  {t.cagrPct.toFixed(1)}%
                 </span>
+                <span className="text-slate-500">·</span>
+                <span className="font-semibold text-slate-200">{fmtMan(t.finalValueKRW)}</span>
+              </div>
+            </div>
+            <div className="mt-1 text-right text-[11px]">
+              {isAi ? (
+                withCost && typeof t.costDragKRW === 'number' && t.costDragKRW > 0 ? (
+                  <span className="text-rose-300/80">
+                    연 {Math.round(t.annualSwitches)}회 매매 · 비용 -{fmtMan(t.costDragKRW)}
+                  </span>
+                ) : (
+                  <span className="text-slate-400">
+                    연 {Math.round(t.annualSwitches)}회 매매 · 비용 0원 가정
+                  </span>
+                )
               ) : (
-                <span className="text-slate-400">
-                  연 {Math.round(t.annualSwitches)}회 매매 · 거래비용 0원 가정
-                </span>
-              )
-            ) : (
-              <span className="text-emerald-300/90">매매 0회 · 거래비용 0원</span>
-            )}
-          </div>
-        </div>
-
-        {/* Row 3 (Bottom: Clarified Hit Rate) */}
-        <div className="mt-4 flex items-center justify-between pt-0.5">
-          <div>
-            <div className="text-xs font-semibold text-slate-300">주가 예상 적중률</div>
-            <div className="text-[10px] text-slate-500">
-              {isAi
-                ? '내일 등락 맞힌 비율'
-                : `참고: 실제 상승일 ${t.hitRatePct.toFixed(1)}%`}
+                <span className="text-slate-400">매매 0회 · 거래비용 0원</span>
+              )}
             </div>
           </div>
-          {isAi ? (
-            <span className="text-lg font-bold text-white">{t.hitRatePct.toFixed(1)}%</span>
-          ) : (
-            <span className="text-sm font-semibold text-slate-400">예측 안 함</span>
-          )}
+
+          {/* Row 2: MDD & Recovery (same compact bar format) */}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <span className="text-slate-400">최대 낙폭(MDD)</span>
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-sm font-extrabold" style={{ color: meta.color }}>
+                {t.mddPct.toFixed(1)}%
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className="font-semibold text-slate-300">
+                회복 {fmtRecovery(t.maxRecoveryDays, t.openDrawdown)}
+              </span>
+            </div>
+          </div>
+
+          {/* Row 3: Hit Rate (same compact bar format, neutral color on %) */}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <span className="shrink-0 whitespace-nowrap text-slate-400">주가 예상 적중률</span>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              {isAi ? (
+                <>
+                  <span className="text-sm font-extrabold text-slate-100">
+                    {t.hitRatePct.toFixed(1)}%
+                  </span>
+                  <span className="text-slate-500">·</span>
+                  <span className="font-semibold text-slate-400">내일 등락</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold text-slate-200">예측 안 함</span>
+                  <span className="text-slate-500">·</span>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    상승 {t.hitRatePct.toFixed(1)}%
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     );
