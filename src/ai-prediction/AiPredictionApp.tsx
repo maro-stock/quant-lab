@@ -14,7 +14,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ReferenceLine,
 } from 'recharts';
 import type {
   AiModelId,
@@ -87,7 +86,8 @@ export default function AiPredictionApp() {
   const [error, setError] = useState<string | null>(null);
   const [modeId, setModeId] = useState<string>('split_2018');
   const [withCost, setWithCost] = useState<boolean>(true);
-  const [chartScope, setChartScope] = useState<'test' | 'full'>('test');
+  const [showRegLine, setShowRegLine] = useState<boolean>(false);
+  const [showMa200Line, setShowMa200Line] = useState<boolean>(false);
   const [showDetails, setShowDetails] = useState<boolean>(false);
   const [showMethod, setShowMethod] = useState<boolean>(false);
 
@@ -113,21 +113,7 @@ export default function AiPredictionApp() {
   );
 
   const variant = activeMode ? (withCost ? activeMode.withCost : activeMode.noCost) : null;
-  const effectiveScope = activeMode?.isWalkForward ? 'test' : chartScope;
-
-  const chartData = useMemo(() => {
-    if (!variant) return [];
-    return effectiveScope === 'test' ? variant.testSeries : variant.fullSeries;
-  }, [variant, effectiveScope]);
-
-  const splitLineDate = useMemo(() => {
-    if (!activeMode || activeMode.isWalkForward || effectiveScope === 'test' || chartData.length === 0) {
-      return null;
-    }
-    const exact = chartData.find((p) => p.date === activeMode.splitDate);
-    if (exact) return exact.date;
-    return chartData.find((p) => p.date >= activeMode.splitDate)?.date ?? null;
-  }, [activeMode, effectiveScope, chartData]);
+  const chartData = variant ? variant.testSeries : [];
 
   if (error) {
     return (
@@ -151,9 +137,13 @@ export default function AiPredictionApp() {
   }
 
   const coreMetas = CORE_IDS.map((id) => report.modelsMeta.find((m) => m.id === id)!).filter(Boolean);
+  const regMeta = report.modelsMeta.find((m) => m.id === 'rf_reg');
+  const ma200Meta = report.modelsMeta.find((m) => m.id === 'ma200');
   const rfTrain = variant.models.rf_deep.train;
   const rfTest = variant.models.rf_deep.test;
+  const rfRegTest = variant.models.rf_reg.test;
   const mlpTest = variant.models.mlp.test;
+  const ma200Test = variant.models.ma200.test;
   const bhTest = variant.models.buy_hold.test;
 
   const yearLabel = activeMode.isWalkForward
@@ -352,14 +342,13 @@ export default function AiPredictionApp() {
           {coreMetas.map(renderSimpleCard)}
         </section>
 
-        {/* Single Uncluttered Chart (3 lines ONLY) */}
+        {/* Single Uncluttered Chart (3 core lines + 2 optional overlays) */}
         <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-bold text-white sm:text-lg">
-                {effectiveScope === 'test'
-                  ? `실전 수익 비교 (${activeMode.testStartDate.slice(0, 4)}~${activeMode.testEndDate.slice(0, 4)})`
-                  : '모의고사(과거) vs 실전(미래) 전체 흐름 (로그 스케일)'}
+                실전 수익 비교 ({activeMode.testStartDate.slice(0, 4)}~{activeMode.testEndDate.slice(0, 4)})
+                <span className="ml-2 text-xs font-normal text-slate-400">(1,000만 원 시작)</span>
               </h2>
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-300">
                 {coreMetas.map((m) => (
@@ -368,29 +357,49 @@ export default function AiPredictionApp() {
                     {m.label}
                   </span>
                 ))}
+                {showRegLine && regMeta && (
+                  <span className="inline-flex items-center gap-1.5 text-orange-300">
+                    <span
+                      className="inline-block w-3.5 border-t-2 border-dashed"
+                      style={{ borderColor: regMeta.color }}
+                    />
+                    {regMeta.label}
+                  </span>
+                )}
+                {showMa200Line && ma200Meta && (
+                  <span className="inline-flex items-center gap-1.5 text-sky-300">
+                    <span
+                      className="inline-block w-3.5 border-t-2 border-dotted"
+                      style={{ borderColor: ma200Meta.color }}
+                    />
+                    {ma200Meta.label}
+                  </span>
+                )}
               </div>
             </div>
 
-            {!activeMode.isWalkForward && (
-              <div className="inline-flex rounded-lg border border-[#24324d] bg-[#0b101d] p-0.5 text-xs">
-                <button
-                  onClick={() => setChartScope('test')}
-                  className={`rounded-md px-3 py-1.5 font-semibold transition ${
-                    chartScope === 'test' ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  실전 구간 (1,000만 시작)
-                </button>
-                <button
-                  onClick={() => setChartScope('full')}
-                  className={`rounded-md px-3 py-1.5 font-semibold transition ${
-                    chartScope === 'full' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  모의고사 포함 전체
-                </button>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                onClick={() => setShowRegLine((v) => !v)}
+                className={`rounded-lg border px-3 py-1.5 font-semibold transition ${
+                  showRegLine
+                    ? 'border-orange-400/60 bg-orange-500/15 text-orange-200'
+                    : 'border-[#24324d] bg-[#0b101d] text-slate-400 hover:border-orange-400/40 hover:text-orange-200'
+                }`}
+              >
+                {showRegLine ? '− ' : '+ '}규제 머신러닝 AI
+              </button>
+              <button
+                onClick={() => setShowMa200Line((v) => !v)}
+                className={`rounded-lg border px-3 py-1.5 font-semibold transition ${
+                  showMa200Line
+                    ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                    : 'border-[#24324d] bg-[#0b101d] text-slate-400 hover:border-sky-400/40 hover:text-sky-200'
+                }`}
+              >
+                {showMa200Line ? '− ' : '+ '}단순 1줄 규칙 (200일선)
+              </button>
+            </div>
           </div>
 
           <div className="h-[320px] w-full sm:h-[380px]">
@@ -405,7 +414,6 @@ export default function AiPredictionApp() {
                   tick={{ fill: '#94a3b8', fontSize: 12 }}
                 />
                 <YAxis
-                  scale={effectiveScope === 'full' ? 'log' : 'auto'}
                   domain={['auto', 'auto']}
                   tickFormatter={(v: number) => fmtAxisKRW(v)}
                   stroke="#64748b"
@@ -425,21 +433,6 @@ export default function AiPredictionApp() {
                     return [fmtMan(value), m?.label ?? name];
                   }}
                 />
-                {splitLineDate && (
-                  <ReferenceLine
-                    x={splitLineDate}
-                    stroke="#facc15"
-                    strokeWidth={2}
-                    strokeDasharray="6 4"
-                    label={{
-                      value: `← 학습 | 실전 (${activeMode.splitDate.slice(0, 4)}) →`,
-                      position: 'top',
-                      fill: '#fde047',
-                      fontSize: 11,
-                      fontWeight: 700,
-                    }}
-                  />
-                )}
                 <Line
                   type="monotone"
                   dataKey="buy_hold"
@@ -464,14 +457,48 @@ export default function AiPredictionApp() {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {showRegLine && (
+                  <Line
+                    type="monotone"
+                    dataKey="rf_reg"
+                    stroke="#fb923c"
+                    strokeWidth={2.2}
+                    strokeDasharray="5 3"
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                )}
+                {showMa200Line && (
+                  <Line
+                    type="monotone"
+                    dataKey="ma200"
+                    stroke="#38bdf8"
+                    strokeWidth={2.2}
+                    strokeDasharray="4 4"
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
 
           <p className="mt-4 rounded-xl bg-[#0b101d] px-4 py-3 text-xs leading-relaxed text-slate-300">
-            {effectiveScope === 'test'
-              ? `같은 날 1,000만 원으로 출발했을 때, 예측을 0번 한 '그냥 존버'(${fmtMan(bhTest.finalValueKRW)})가 1년에 약 ${Math.round(rfTest.annualSwitches)}번씩 사고판 AI(${fmtMan(rfTest.finalValueKRW)} · ${fmtMan(mlpTest.finalValueKRW)})를 크게 앞섰습니다.`
-              : `노란 점선 왼쪽(과거 학습)에선 AI가 잡음까지 외워 억~조 단위로 폭주하지만, 실전 시험장(오른쪽)을 넘는 순간 급격히 평평해지며 무너집니다.`}
+            같은 날 1,000만 원으로 출발했을 때, 예측을 0번 한 &lsquo;그냥 존버&rsquo;({fmtMan(bhTest.finalValueKRW)})가 1년에 약{' '}
+            {Math.round(rfTest.annualSwitches)}번씩 사고판 AI({fmtMan(rfTest.finalValueKRW)} · {fmtMan(mlpTest.finalValueKRW)})를 앞섰습니다.
+            {showRegLine && (
+              <>
+                {' '}과적합을 억제한 <strong className="text-orange-300">규제 머신러닝 AI</strong>는 연 매매를{' '}
+                {Math.round(rfRegTest.annualSwitches)}회로 줄이며 {fmtMan(rfRegTest.finalValueKRW)}(연 {rfRegTest.cagrPct.toFixed(1)}%)까지 존버 쪽으로 수렴하지만, 여전히 존버 아래에 머뭅니다.
+              </>
+            )}
+            {showMa200Line && (
+              <>
+                {' '}반면 1년에 {ma200Test.annualSwitches.toFixed(1)}회만 움직이는{' '}
+                <strong className="text-sky-300">단순 1줄 규칙(200일선)</strong>은 MDD {ma200Test.mddPct.toFixed(1)}% ·{' '}
+                {fmtMan(ma200Test.finalValueKRW)}(연 {ma200Test.cagrPct.toFixed(1)}%)로 복잡한 AI보다 오히려 안정적이었습니다.
+              </>
+            )}
           </p>
         </section>
 
