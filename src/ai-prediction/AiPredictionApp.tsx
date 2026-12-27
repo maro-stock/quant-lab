@@ -101,7 +101,7 @@ export default function AiPredictionApp() {
         setReport(json);
         setModeId(json.defaultModeId || json.modes[0].id);
       } catch (e) {
-        setError(e instanceof Error ? e.message : '리포트를 불러오지 못했습니다.');
+        setError(e instanceof Error ? e.message : '리포트를 불러오지 못함.');
       }
     };
     load();
@@ -286,7 +286,7 @@ export default function AiPredictionApp() {
             AI로 주가 예측, 실전에서 가능할까?
           </h1>
           <p className="text-base font-bold text-rose-300 sm:text-lg">
-            모의고사(과거)에선 천재였지만, 실전(미래)에선 그냥 존버를 이기지 못했습니다.
+            모의고사(과거)에선 천재였지만, 실전(미래)에선 그냥 존버를 이기지 못함.
           </p>
           <p className="text-sm text-slate-400">
             {rfTrain ? (
@@ -294,13 +294,13 @@ export default function AiPredictionApp() {
                 <strong className="text-slate-200">{yearLabel}</strong> 기준 · 머신러닝 AI는 학습 때 주가 예상 적중률{' '}
                 <strong className="text-amber-300">{rfTrain.hitRatePct.toFixed(0)}%</strong>를 기록했지만 실전에선{' '}
                 <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong>(동전 던지기 수준)에 그쳤고, 딥러닝 AI도{' '}
-                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>로 존버({fmtMan(bhTest.finalValueKRW)})에 완패했습니다.
+                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>로 존버({fmtMan(bhTest.finalValueKRW)})에 완패했음.
               </>
             ) : (
               <>
                 매년 직전 10년 데이터로 새로 학습시켜도 실전 주가 예상 적중률은 머신러닝{' '}
                 <strong className="text-rose-300">{rfTest.hitRatePct.toFixed(1)}%</strong> · 딥러닝{' '}
-                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>에 머물렀습니다.
+                <strong className="text-purple-300">{mlpTest.hitRatePct.toFixed(1)}%</strong>에 머물렀음.
               </>
             )}
           </p>
@@ -391,6 +391,7 @@ export default function AiPredictionApp() {
               </button>
               <button
                 onClick={() => setShowMa200Line((v) => !v)}
+                title="종가가 최근 200일 평균선 위면 나스닥100 보유, 아래면 현금(CD금리) 대피"
                 className={`rounded-lg border px-3 py-1.5 font-semibold transition ${
                   showMa200Line
                     ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
@@ -485,20 +486,23 @@ export default function AiPredictionApp() {
 
           <p className="mt-4 rounded-xl bg-[#0b101d] px-4 py-3 text-xs leading-relaxed text-slate-300">
             같은 날 1,000만 원으로 출발했을 때, 예측을 0번 한 &lsquo;그냥 존버&rsquo;({fmtMan(bhTest.finalValueKRW)})가 1년에 약{' '}
-            {Math.round(rfTest.annualSwitches)}번씩 사고판 AI({fmtMan(rfTest.finalValueKRW)} · {fmtMan(mlpTest.finalValueKRW)})를 앞섰습니다.
+            {Math.round(rfTest.annualSwitches)}번씩 사고판 AI({fmtMan(rfTest.finalValueKRW)} · {fmtMan(mlpTest.finalValueKRW)})를 앞섰음.
             {showRegLine && (
               <>
                 {' '}과적합을 억제한 <strong className="text-orange-300">규제 머신러닝 AI</strong>는 연 매매를{' '}
-                {Math.round(rfRegTest.annualSwitches)}회로 줄이며 {fmtMan(rfRegTest.finalValueKRW)}(연 {rfRegTest.cagrPct.toFixed(1)}%)까지 존버 쪽으로 수렴하지만, 여전히 존버 아래에 머뭅니다.
+                {Math.round(rfRegTest.annualSwitches)}회로 줄이며 {fmtMan(rfRegTest.finalValueKRW)}(연 {rfRegTest.cagrPct.toFixed(1)}%)까지 존버 쪽으로 수렴하지만, 여전히 존버 아래에 머무름.
               </>
             )}
             {showMa200Line && (
               <>
                 {' '}반면 1년에 {ma200Test.annualSwitches.toFixed(1)}회만 움직이는{' '}
-                <strong className="text-sky-300">단순 1줄 규칙(200일선)</strong>은 MDD {ma200Test.mddPct.toFixed(1)}% ·{' '}
-                {fmtMan(ma200Test.finalValueKRW)}(연 {ma200Test.cagrPct.toFixed(1)}%)로 복잡한 AI보다 오히려 안정적이었습니다.
+                <strong className="text-sky-300">단순 1줄 규칙(200일선: 종가가 200일 평균 위면 보유, 아래면 CD금리 대피)</strong>은 MDD {ma200Test.mddPct.toFixed(1)}% ·{' '}
+                {fmtMan(ma200Test.finalValueKRW)}(연 {ma200Test.cagrPct.toFixed(1)}%)로 복잡한 AI보다 오히려 안정적이었음.
               </>
             )}
+          </p>
+          <p className="mt-2 px-1 text-[11px] text-slate-400">
+            ※ 단순 1줄 규칙(200일선): 매일 종가가 최근 200일 평균선 위면 나스닥100 보유, 아래면 현금(CD금리)으로 대피하는 추세 전략임.
           </p>
         </section>
 
@@ -556,7 +560,9 @@ export default function AiPredictionApp() {
                                 />
                                 {meta.label}
                                 <span className="ml-1.5 text-[10px] font-normal text-slate-500">
-                                  {meta.subtitle}
+                                  {meta.id === 'ma200'
+                                    ? '종가 > 200일선 보유 · 아래면 CD 대피'
+                                    : meta.subtitle}
                                 </span>
                               </td>
                               <td className="px-2 py-2 text-right font-bold text-rose-300">
@@ -736,7 +742,7 @@ export default function AiPredictionApp() {
                   <p>
                     <strong className="text-white">공정 검증 원칙 (미래 참조 0%)</strong>
                     <br />t일 장 마감까지 확정된 정보만 AI에 입력해 &ldquo;내일 시가 → 모레 시가&rdquo; 방향을 예측하고,{' '}
-                    <strong className="text-sky-300">익일 시가(next_open)</strong>에 체결했습니다. 정규화 통계도 학습 구간 것만 사용했습니다.
+                    <strong className="text-sky-300">익일 시가(next_open)</strong>에 체결함. 정규화 통계도 학습 구간 것만 사용함.
                   </p>
                   <p>
                     <strong className="text-white">비용·세금 기준 (backtest_config.json)</strong>

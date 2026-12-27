@@ -36,7 +36,7 @@ export default function HubApp() {
             직접 검증하는 투자 전략 리포트
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">익일 시가 체결 · 원화(KRW) 환노출 · 미국 배당세 15% · 실제 수수료·슬리피지 · 롤링 검증</strong> 원칙으로 돌려본 실험들을 독립 페이지로 공개합니다.
+            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">익일 시가 체결 · 원화(KRW) 환노출 · 미국 배당세 15% · 실제 수수료·슬리피지 · 롤링 검증</strong> 원칙으로 돌려본 실험들을 독립 페이지로 공개함.
           </p>
         </header>
 
@@ -60,8 +60,8 @@ export default function HubApp() {
                 AI로 주가 예측, 실전에서 가능할까?
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-                머신러닝(랜덤포레스트)과 딥러닝(신경망 MLP)에 27년 치 나스닥100 데이터를 정직하게 학습시켰습니다.
-                4개 분할 시점(2012·2015·2018·2021)과 매년 재학습(Walk-Forward)까지 직접 눌러보며 확인하세요.
+                머신러닝(랜덤포레스트)과 딥러닝(신경망 MLP)에 27년 치 나스닥100 데이터를 정직하게 학습시켰음.
+                4개 분할 시점(2012·2015·2018·2021)과 매년 재학습(Walk-Forward)까지 직접 눌러보며 확인 가능함.
               </p>
 
               {rfTest && bhTest && defaultMode && (
@@ -77,7 +77,7 @@ export default function HubApp() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-slate-400">실전 방향 적중률</div>
+                    <div className="text-[11px] text-slate-400">주가 예상 적중률</div>
                     <div className="mt-0.5 text-lg font-bold text-slate-100">{rfTest.hitRatePct.toFixed(1)}%</div>
                   </div>
                   <div>
@@ -107,7 +107,7 @@ export default function HubApp() {
                 연금저축·ISA ETF 최적 조합 백테스트
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                나스닥100·S&amp;P500·SCHD·KRX금현물·CD금리 135개 조합의 5년 롤링 백테스트 순위표와 파라미터 평원 리포트입니다.
+                나스닥100·S&amp;P500·SCHD·KRX금현물·CD금리 135개 조합의 5년 롤링 백테스트 순위표와 파라미터 평원 리포트임.
               </p>
             </div>
             <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-sky-400 transition group-hover:translate-x-1">
@@ -136,7 +136,7 @@ export default function HubApp() {
                 연금저축 자산배분 트래커 (Pension-tracker)
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                별도로 운영 중인 실전 연금저축 자산배분 현황 트래커입니다. 기존 주소 그대로 유지됩니다.
+                별도로 운영 중인 실전 연금저축 자산배분 현황 트래커임. 기존 주소 그대로 유지됨.
               </p>
             </div>
             <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition group-hover:translate-x-1">
