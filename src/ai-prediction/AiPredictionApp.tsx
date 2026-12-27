@@ -153,7 +153,6 @@ export default function AiPredictionApp() {
   const renderSimpleCard = (meta: (typeof report.modelsMeta)[number]) => {
     const res = variant.models[meta.id];
     const t: RiskMetrics = res.test;
-    const tr = res.train;
     const isAi = meta.role === 'ai';
     const isWinner = meta.id === 'buy_hold';
 
@@ -169,11 +168,6 @@ export default function AiPredictionApp() {
         <div>
           <div className="flex items-center justify-between gap-2">
             <h3 className="whitespace-nowrap text-lg font-bold text-white">{meta.label}</h3>
-            {isAi && tr && (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                학습 {tr.hitRatePct.toFixed(0)}% → 실전 {t.hitRatePct.toFixed(0)}%
-              </span>
-            )}
             {isWinner && (
               <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                 최종 1등
