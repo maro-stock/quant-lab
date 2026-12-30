@@ -37,7 +37,7 @@ export default function HubApp() {
             직접 검증하는 투자 전략 리포트
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">익일 시가 체결 · 원화(KRW) 환노출 · 미국 배당세 15% · 실제 수수료·슬리피지 · 롤링 검증</strong> 원칙으로 돌려본 실험들을 독립 페이지로 공개함.
+            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">데이터로 이론을 먼저 검증하고, 실제 계좌에 그대로 적용해 성과를 추적·평가</strong>하는 투자 실험실임.
           </p>
         </header>
 
