@@ -34,11 +34,8 @@ jobs:
         with:
           node-version: 20
 
-      - name: Fetch latest market data (Yahoo & FRED)
-        run: node scripts/fetch-data.mjs
-
-      - name: Generate fear-greed snapshot
-        run: node scripts/generate-signal-snapshot.mjs
+      - name: Update daily VIX/VIX3M snapshot (CBOE official CDN)
+        run: node scripts/update-daily-signals.mjs
 
       - name: Check VIX signal state & prepare email
         id: signal
@@ -65,7 +62,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/market-data.json public/data/fear-greed-snapshot.json public/data/signal-state.json
+          git add public/data/fear-greed-snapshot.json public/data/signal-state.json
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
