@@ -1,0 +1,12 @@
+{
+  "updatedAt": "2027-01-01T07:54:31.716Z",
+  "lastCheckedDate": "2026-12-24",
+  "vix": {
+    "inBuyMode": false,
+    "lastTriggerDate": null,
+    "lastTriggerValue": null,
+    "lastRestoreDate": null,
+    "lastRestoreValue": null
+  },
+  "history": []
+}
