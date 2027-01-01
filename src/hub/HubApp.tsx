@@ -1,28 +1,42 @@
 import { useEffect, useState } from 'react';
 import {
   Brain,
+  Gauge,
   PieChart,
-  Layers,
   ExternalLink,
   ArrowRight,
   ShieldCheck,
   FlaskConical,
 } from 'lucide-react';
 import type { AiPredictionReport } from '../types/aiPrediction';
+import type { FearGreedSnapshot } from '../types/fearGreed';
 
 export default function HubApp() {
   const [aiReport, setAiReport] = useState<AiPredictionReport | null>(null);
+  const [signalSnap, setSignalSnap] = useState<FearGreedSnapshot | null>(null);
 
   useEffect(() => {
     fetch(`./data/ai-prediction-report.json?t=${Date.now()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => setAiReport(json))
       .catch(() => setAiReport(null));
+
+    fetch(`./data/fear-greed-snapshot.json?t=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setSignalSnap(json))
+      .catch(() => setSignalSnap(null));
   }, []);
 
   const defaultMode = aiReport?.modes.find((m) => m.id === aiReport.defaultModeId) ?? aiReport?.modes[0];
   const rfTest = defaultMode?.withCost.models.rf_deep.test;
   const bhTest = defaultMode?.withCost.models.buy_hold.test;
+
+  const vixBadge =
+    signalSnap?.vix.light === 'buy_trigger'
+      ? { text: '빨간불 · 매수 발동', cls: 'text-rose-400' }
+      : signalSnap?.vix.light === 'watch' || signalSnap?.vix.light === 'caution'
+        ? { text: '노란불 · 경계', cls: 'text-amber-300' }
+        : { text: '초록불 · 평시 안정', cls: 'text-emerald-400' };
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100">
@@ -37,13 +51,13 @@ export default function HubApp() {
             직접 검증하는 투자 전략 리포트
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">데이터로 이론을 먼저 검증하고, 실제 계좌에 그대로 적용해 성과를 추적·평가</strong>하는 투자 실험실임.
+            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">익일 시가 체결 · 원화(KRW) 환노출 · 미국 배당세 15% · 실제 수수료·슬리피지 · 롤링 검증</strong> 원칙으로 돌려본 실험들을 독립 페이지로 공개함.
           </p>
         </header>
 
         {/* Experiments Grid */}
         <div className="grid gap-5 md:grid-cols-2">
-          {/* Featured Card: AI Prediction */}
+          {/* Card 1: AI Prediction */}
           <a
             href="./ai-prediction/"
             className="group relative flex flex-col justify-between rounded-2xl border border-rose-500/30 bg-gradient-to-br from-[#141928] to-[#1a1324] p-6 transition hover:border-rose-400/60 hover:shadow-xl hover:shadow-rose-500/10 md:col-span-2"
@@ -54,7 +68,7 @@ export default function HubApp() {
                   <Brain className="h-6 w-6" />
                 </div>
                 <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold text-rose-300">
-                  NEW · 실전 검증
+                  실전 검증
                 </span>
               </div>
               <h2 className="text-xl font-bold text-white transition group-hover:text-rose-200">
@@ -95,9 +109,90 @@ export default function HubApp() {
             </div>
           </a>
 
-          {/* Left Card: Pension Tracker */}
+          {/* Card 2 (Directly below AI Prediction): Fear & Greed Buy Traffic Light */}
           <a
-            href="https://maro-stock.github.io/Pension-tracker/#pension"
+            href="./fear-greed-signals/"
+            className="group relative flex flex-col justify-between rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#141928] to-[#1c1a16] p-6 transition hover:border-amber-400/60 hover:shadow-xl hover:shadow-amber-500/10 md:col-span-2"
+          >
+            <div>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                  <Gauge className="h-6 w-6" />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                    NEW · 신호등 1호 VIX
+                  </span>
+                  <span className="rounded-full border border-slate-600/60 bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                    200일선 · 하이일드 예정
+                  </span>
+                </div>
+              </div>
+              <h2 className="text-xl font-bold text-white transition group-hover:text-amber-200">
+                공포탐욕지수 매수 신호등
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
+                평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함.
+                1호 타자 VIX ≥ 35 (금 유지) 검증 결과를 먼저 공개했고, 다른 지표도 순차 추가할 예정임.
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/25 p-4 sm:grid-cols-4">
+                <div>
+                  <div className="text-[11px] text-slate-400">현재 VIX 신호등</div>
+                  <div className={`mt-0.5 text-sm font-bold sm:text-base ${vixBadge.cls}`}>
+                    {vixBadge.text}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">현재 VIX / VIX3M</div>
+                  <div className="mt-0.5 text-lg font-bold text-white">
+                    {signalSnap
+                      ? `${signalSnap.vix.value.toFixed(1)} / ${signalSnap.vix.vix3m?.toFixed(1) ?? '-'}`
+                      : '-'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">연금저축 (VIX≥35 · 금 유지)</div>
+                  <div className="mt-0.5 text-lg font-bold text-emerald-400">합격 (7억 7,799만)</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">중개형 ISA (3년차 금지)</div>
+                  <div className="mt-0.5 text-lg font-bold text-amber-300">조건부 합격</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-amber-300 transition group-hover:translate-x-1">
+              신호등 상세 결과 열기
+              <ArrowRight className="h-4 w-4" />
+            </div>
+          </a>
+
+          {/* Card 3: Asset Allocation Backtest */}
+          <a
+            href="./asset-allocation/"
+            className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-sky-500/50 hover:shadow-lg hover:shadow-sky-500/10"
+          >
+            <div>
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                <PieChart className="h-5 w-5" />
+              </div>
+              <h2 className="text-lg font-bold text-white transition group-hover:text-sky-200">
+                연금저축·ISA ETF 최적 조합 백테스트
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                나스닥100·S&amp;P500·SCHD·KRX금현물·CD금리 135개 조합의 5년 롤링 백테스트 순위표와 파라미터 평원 리포트임.
+              </p>
+            </div>
+            <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-sky-400 transition group-hover:translate-x-1">
+              리포트 열기
+              <ArrowRight className="h-4 w-4" />
+            </div>
+          </a>
+
+          {/* Card 4: External Pension Tracker */}
+          <a
+            href="https://maro-stock.github.io/Pension-tracker/"
             target="_blank"
             rel="noopener noreferrer"
             className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-500/10"
@@ -105,49 +200,20 @@ export default function HubApp() {
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <PieChart className="h-5 w-5" />
+                  <ExternalLink className="h-5 w-5" />
                 </div>
                 <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  실시간 · 70:20:10
+                  외부 운영 사이트
                 </span>
               </div>
               <h2 className="text-lg font-bold text-white transition group-hover:text-emerald-200">
-                연금저축 자산배분 트래커
+                연금저축 자산배분 트래커 (Pension-tracker)
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                나스닥100 70 · 미국배당다우 20 · KRX금현물 10 비중으로 운용 중인 실전 연금저축 계좌를 총액 1,000만 원 기준으로 환산해 실시간 추적함.
+                별도로 운영 중인 실전 연금저축 자산배분 현황 트래커임. 기존 주소 그대로 유지됨.
               </p>
             </div>
             <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition group-hover:translate-x-1">
-              새 탭에서 열기
-              <ExternalLink className="h-3.5 w-3.5" />
-            </div>
-          </a>
-
-          {/* Right Card: ISA Tracker */}
-          <a
-            href="https://maro-stock.github.io/Pension-tracker/#isa"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-sky-500/50 hover:shadow-lg hover:shadow-sky-500/10"
-          >
-            <div>
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                  <Layers className="h-5 w-5" />
-                </div>
-                <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-sky-300">
-                  실시간 · 60:20:20
-                </span>
-              </div>
-              <h2 className="text-lg font-bold text-white transition group-hover:text-sky-200">
-                ISA 자산배분 트래커
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                나스닥100 60 · KRX금현물 20 · CD금리 20 비중으로 운용 중인 3년 만기 중개형 ISA 계좌를 총액 1,000만 원 기준으로 환산해 실시간 추적함.
-              </p>
-            </div>
-            <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-sky-400 transition group-hover:translate-x-1">
               새 탭에서 열기
               <ExternalLink className="h-3.5 w-3.5" />
             </div>

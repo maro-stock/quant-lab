@@ -3,3 +3,4 @@ dist/
 *.tmp.html
 blog_ch2/
 blog_ch3/
+.playwright-mcp/

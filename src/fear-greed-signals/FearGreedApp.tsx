@@ -1,0 +1,764 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Gauge,
+  Info,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  LineChart,
+  Line,
+  ReferenceLine,
+} from 'recharts';
+import { FEAR_GREED_SIGNALS } from '../data/fearGreedSignals';
+import type {
+  AccountSignalResult,
+  FearGreedSnapshot,
+  IndicatorSignalSpec,
+  ThresholdRow,
+} from '../types/fearGreed';
+
+function fmtMan(man: number): string {
+  const abs = Math.abs(man);
+  const sign = man < 0 ? '-' : '';
+  if (abs >= 10_000) {
+    const eok = Math.floor(abs / 10_000);
+    const rem = abs % 10_000;
+    if (rem === 0) return `${sign}${eok}억 원`;
+    return `${sign}${eok}억 ${rem.toLocaleString()}만 원`;
+  }
+  return `${sign}${Math.round(abs).toLocaleString()}만 원`;
+}
+
+function fmtAxisMan(man: number): string {
+  if (man >= 10_000) {
+    return `${(man / 10_000).toFixed(2)}억`;
+  }
+  return `${Math.round(man).toLocaleString()}만`;
+}
+
+const LIGHT_STYLE: Record<
+  FearGreedSnapshot['vix']['light'],
+  { dot: string; border: string; bg: string; badge: string; label: string }
+> = {
+  buy_trigger: {
+    dot: 'bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.8)]',
+    border: 'border-rose-500/50',
+    bg: 'from-rose-500/15 to-[#111726]',
+    badge: 'bg-rose-500/20 text-rose-200',
+    label: '빨간불 · 예외 매수 발동',
+  },
+  watch: {
+    dot: 'bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.7)]',
+    border: 'border-amber-500/40',
+    bg: 'from-amber-500/10 to-[#111726]',
+    badge: 'bg-amber-500/20 text-amber-200',
+    label: '노란불 · 경계 관찰',
+  },
+  caution: {
+    dot: 'bg-amber-300',
+    border: 'border-amber-500/30',
+    bg: 'from-amber-500/10 to-[#111726]',
+    badge: 'bg-amber-500/15 text-amber-200',
+    label: '노란불 · 원복 대기/관망',
+  },
+  normal_restore: {
+    dot: 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]',
+    border: 'border-emerald-500/35',
+    bg: 'from-emerald-500/10 to-[#111726]',
+    badge: 'bg-emerald-500/20 text-emerald-200',
+    label: '초록불 · 평시 안정',
+  },
+};
+
+const BAR_COLOR: Record<ThresholdRow['kind'], string> = {
+  base: '#64748b',
+  control: '#14b8a6',
+  candidate: '#6366f1',
+  warning: '#f59e0b',
+  selected: '#38bdf8',
+};
+
+const STATUS_CHIP: Record<IndicatorSignalSpec['status'], string> = {
+  adopted: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  conditional: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  rejected: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+  planned: 'bg-slate-700/50 text-slate-300 border-slate-600/50',
+};
+
+export default function FearGreedApp() {
+  const [snapshot, setSnapshot] = useState<FearGreedSnapshot | null>(null);
+  const [activeId, setActiveId] = useState<IndicatorSignalSpec['id']>('vix');
+  const [accountTab, setAccountTab] = useState<'pension' | 'isa'>('pension');
+  const [showConcept, setShowConcept] = useState<boolean>(false);
+  const [showRoadmap, setShowRoadmap] = useState<boolean>(false);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        let res = await fetch(`../data/fear-greed-snapshot.json?t=${Date.now()}`);
+        if (!res.ok) res = await fetch(`/data/fear-greed-snapshot.json?t=${Date.now()}`);
+        if (!res.ok) return;
+        const json: FearGreedSnapshot = await res.json();
+        setSnapshot(json);
+      } catch {
+        setSnapshot(null);
+      }
+    };
+    load();
+  }, []);
+
+  const activeSpec = useMemo(
+    () => FEAR_GREED_SIGNALS.find((s) => s.id === activeId) ?? FEAR_GREED_SIGNALS[0],
+    [activeId],
+  );
+
+  const activeAccount: AccountSignalResult | null = activeSpec.accounts
+    ? activeSpec.accounts[accountTab]
+    : null;
+
+  const lightInfo = snapshot ? LIGHT_STYLE[snapshot.vix.light] : LIGHT_STYLE.normal_restore;
+
+  const renderVerdictCard = (acc: AccountSignalResult) => {
+    const isAdopted = acc.verdictStatus === 'adopted';
+    const accentColor = isAdopted ? '#34d399' : '#fbbf24';
+
+    return (
+      <div
+        key={acc.id}
+        className={`flex flex-col rounded-2xl border bg-[#111726] p-6 ${
+          isAdopted ? 'border-emerald-500/40' : 'border-amber-500/35'
+        }`}
+        style={{ borderTopColor: accentColor, borderTopWidth: '3px' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="whitespace-nowrap text-lg font-bold text-white">{acc.accountLabel}</h3>
+          <span
+            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+              isAdopted
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-amber-500/15 text-amber-300'
+            }`}
+          >
+            {acc.verdictBadge}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-slate-400">{acc.horizonLabel}</p>
+
+        {/* Uniform compact rows */}
+        <div className="mt-4 space-y-2.5">
+          {/* Action rule */}
+          <div className="rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <div className="text-[11px] text-slate-400">예외 행동 규칙 ({acc.basePortfolio})</div>
+            <div className="mt-1 font-bold text-slate-100">{acc.actionRule}</div>
+          </div>
+
+          {/* Return & delta */}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <span className="shrink-0 text-slate-400">만기 수익 중앙값</span>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-sm font-extrabold" style={{ color: accentColor }}>
+                {fmtMan(acc.selectedFinalMan)}
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className="text-[11px] font-semibold text-emerald-300">
+                기본 +{fmtMan(acc.deltaVsBaseMan)}
+              </span>
+            </div>
+          </div>
+
+          {/* MDD */}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <span className="shrink-0 text-slate-400">최대 낙폭(MDD)</span>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-sm font-extrabold" style={{ color: accentColor }}>
+                {acc.selectedMddPct.toFixed(1)}%
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                기본 {acc.baseMddPct.toFixed(1)}%
+              </span>
+            </div>
+          </div>
+
+          {/* Control comparison */}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
+            <span className="shrink-0 text-slate-400">단순 비중 고정 대비</span>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-sm font-extrabold text-slate-100">
+                +{fmtMan(acc.deltaVsControlMan)}
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className="text-[11px] font-semibold text-slate-400">타이밍 효과</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0f19] text-slate-100">
+      {/* Minimal Header */}
+      <header className="border-b border-[#1a2438] bg-[#0b0f19]/95">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <a
+            href="../"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324d] bg-[#131a2a] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-sky-500/50 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            실험실 홈
+          </a>
+          <span className="text-xs text-slate-400">
+            연금저축 20년 · 중개형 ISA 3년 · 지표별 예외 매수 검증
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+        {/* Hero */}
+        <section className="space-y-3 text-center sm:text-left">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-bold text-amber-300">
+            <Gauge className="h-3.5 w-3.5" />
+            공포탐욕지수 매수 신호등 · 확장형 허브
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            {activeSpec.title}
+          </h1>
+          <p className="text-sm font-bold text-sky-300 sm:text-base">{activeSpec.summaryLine}</p>
+          <p className="text-xs leading-relaxed text-slate-400 sm:text-sm">
+            {activeSpec.corePrinciple}
+          </p>
+        </section>
+
+        {/* Extensible Indicator Tab Strip */}
+        <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-3">
+          <div className="mb-2 px-1 text-[11px] font-semibold text-slate-400">
+            지표별 신호등 선택 (검증 통과 지표부터 순차 추가됨)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {FEAR_GREED_SIGNALS.map((sig) => {
+              const isActive = sig.id === activeId;
+              return (
+                <button
+                  key={sig.id}
+                  onClick={() => setActiveId(sig.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                    isActive
+                      ? 'border-sky-400/70 bg-sky-500/15 text-white'
+                      : 'border-[#24324d] bg-[#0b101d] text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="text-slate-500">0{sig.order}</span>
+                  <span>{sig.shortName}</span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_CHIP[sig.status]}`}
+                  >
+                    {sig.status === 'adopted' ? '합격 · 1호' : '예정'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Active Indicator View: VIX (Adopted) */}
+        {activeSpec.id === 'vix' && activeSpec.accounts && activeAccount && (
+          <>
+            {/* Live Traffic Light Banner */}
+            {snapshot && (
+              <section
+                className={`rounded-2xl border bg-gradient-to-r p-5 ${lightInfo.border} ${lightInfo.bg}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <div className="mt-1 flex flex-col items-center gap-1.5 rounded-full border border-white/10 bg-black/40 p-2">
+                      <span
+                        className={`h-3 w-3 rounded-full ${
+                          snapshot.vix.light === 'buy_trigger' ? lightInfo.dot : 'bg-rose-950'
+                        }`}
+                      />
+                      <span
+                        className={`h-3 w-3 rounded-full ${
+                          snapshot.vix.light === 'watch' || snapshot.vix.light === 'caution'
+                            ? lightInfo.dot
+                            : 'bg-amber-950'
+                        }`}
+                      />
+                      <span
+                        className={`h-3 w-3 rounded-full ${
+                          snapshot.vix.light === 'normal_restore'
+                            ? lightInfo.dot
+                            : 'bg-emerald-950'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${lightInfo.badge}`}>
+                          {lightInfo.label}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          기준일: {snapshot.latestDate}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 text-sm font-bold text-white">
+                        {snapshot.vix.lightLabel}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-300">
+                        <span>진입 규칙: <strong className="text-rose-300">{activeSpec.entryRule}</strong></span>
+                        <span>원복 규칙: <strong className="text-emerald-300">{activeSpec.exitRule}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-white/10 bg-black/30 p-3 text-center sm:min-w-[290px]">
+                    <div>
+                      <div className="text-[10px] text-slate-400">현재 VIX</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-white">
+                        {snapshot.vix.value.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">VIX3M (3개월)</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-slate-200">
+                        {snapshot.vix.vix3m !== null ? snapshot.vix.vix3m.toFixed(2) : '-'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">VIX / VIX3M</div>
+                      <div
+                        className={`mt-0.5 text-lg font-extrabold ${
+                          snapshot.vix.isInverted
+                            ? 'text-rose-400'
+                            : snapshot.vix.ratio !== null && snapshot.vix.ratio <= 0.9
+                              ? 'text-emerald-400'
+                              : 'text-amber-300'
+                        }`}
+                      >
+                        {snapshot.vix.ratio !== null ? snapshot.vix.ratio.toFixed(2) : '-'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 2-Account Verdict Cards */}
+            <section className="grid gap-4 md:grid-cols-2">
+              {renderVerdictCard(activeSpec.accounts.pension)}
+              {renderVerdictCard(activeSpec.accounts.isa)}
+            </section>
+
+            {/* Threshold Sweep Comparison Chart */}
+            <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-white sm:text-lg">
+                    기준별 만기 수익 중앙값 비교
+                    <span className="ml-2 text-xs font-normal text-slate-400">
+                      ({activeAccount.accountLabel})
+                    </span>
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">{activeAccount.testBasis}</p>
+                </div>
+
+                <div className="inline-flex rounded-lg border border-[#24324d] bg-[#0b101d] p-0.5 text-xs">
+                  <button
+                    onClick={() => setAccountTab('pension')}
+                    className={`rounded-md px-3 py-1.5 font-bold transition ${
+                      accountTab === 'pension'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    연금저축 (20년)
+                  </button>
+                  <button
+                    onClick={() => setAccountTab('isa')}
+                    className={`rounded-md px-3 py-1.5 font-bold transition ${
+                      accountTab === 'isa'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    중개형 ISA (3년)
+                  </button>
+                </div>
+              </div>
+
+              <div className="h-[290px] w-full sm:h-[320px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={activeAccount.rows}
+                    margin={{ top: 14, right: 16, left: 6, bottom: 6 }}
+                  >
+                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="shortLabel"
+                      stroke="#64748b"
+                      tick={{ fill: '#cbd5e1', fontSize: 12, fontWeight: 700 }}
+                    />
+                    <YAxis
+                      domain={activeAccount.yDomain}
+                      tickFormatter={(v: number) => fmtAxisMan(v)}
+                      stroke="#64748b"
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      width={70}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '12px',
+                        fontSize: '12px',
+                      }}
+                      formatter={(value: number, _name: string, props: { payload?: ThresholdRow }) => {
+                        const row = props.payload;
+                        const mddText = row ? ` · MDD ${row.mddPct.toFixed(1)}%` : '';
+                        return [`${fmtMan(value)}${mddText}`, '만기 수익 중앙값'];
+                      }}
+                      labelFormatter={(_l: string, payload) => {
+                        const row = payload?.[0]?.payload as ThresholdRow | undefined;
+                        return row?.label ?? '';
+                      }}
+                    />
+                    <Bar dataKey="finalMan" radius={[8, 8, 0, 0]} isAnimationActive={false}>
+                      {activeAccount.rows.map((row) => (
+                        <Cell key={row.key} fill={BAR_COLOR[row.kind]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* Compact MDD + note strip */}
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+                {activeAccount.rows.map((row) => (
+                  <div
+                    key={row.key}
+                    className={`rounded-lg border px-2.5 py-2 text-center text-[11px] ${
+                      row.kind === 'selected'
+                        ? 'border-sky-400/60 bg-sky-500/10'
+                        : row.kind === 'warning'
+                          ? 'border-amber-500/40 bg-amber-500/5'
+                          : 'border-[#1f2a40] bg-[#0b101d]'
+                    }`}
+                  >
+                    <div className="font-bold text-slate-200">{row.shortLabel}</div>
+                    <div className="mt-0.5 text-slate-400">MDD {row.mddPct.toFixed(1)}%</div>
+                    {row.note && (
+                      <div
+                        className={`mt-0.5 text-[10px] font-semibold ${
+                          row.kind === 'warning'
+                            ? 'text-amber-300'
+                            : row.kind === 'selected'
+                              ? 'text-sky-300'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {row.kind === 'warning'
+                          ? '최악 낙폭 주의'
+                          : row.kind === 'selected'
+                            ? '추천 1등'
+                            : row.kind === 'control'
+                              ? '대조군'
+                              : '대안'}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 space-y-2 rounded-xl bg-[#0b101d] px-4 py-3 text-xs leading-relaxed text-slate-300">
+                <p>
+                  <CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5 text-emerald-400" />
+                  {activeAccount.summaryNote}
+                </p>
+                <p className="text-slate-400">
+                  <AlertTriangle className="mr-1.5 inline h-3.5 w-3.5 text-amber-400" />
+                  {activeAccount.rejectedNote}
+                </p>
+              </div>
+            </section>
+
+            {/* VIX / VIX3M 2020~2026 History Chart */}
+            {snapshot && snapshot.vixHistory.length > 0 && (
+              <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-white sm:text-lg">
+                      최근 VIX · VIX3M 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      2008~{snapshot.latestDate.slice(0, 4)}년 VIX ≥ 35 발동 {snapshot.vix.episodesSince2008}회는{' '}
+                      {snapshot.vix.allInvertedSince2008
+                        ? '전부 VIX > VIX3M 역전 상태였음.'
+                        : '대부분 역전 상태였음.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                      VIX (30일)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                      VIX3M (3개월)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="h-[260px] w-full sm:h-[300px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                      data={snapshot.vixHistory}
+                      margin={{ top: 14, right: 16, left: 0, bottom: 6 }}
+                    >
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={(d: string) => d.slice(0, 4)}
+                        minTickGap={42}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      />
+                      <YAxis
+                        domain={[10, 'auto']}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        width={42}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          borderColor: '#334155',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                        }}
+                        labelFormatter={(d: string) => `기준일: ${d}`}
+                      />
+                      <ReferenceLine
+                        y={35}
+                        stroke="#f43f5e"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.6}
+                        label={{
+                          value: '진입 35',
+                          position: 'insideTopRight',
+                          fill: '#fda4af',
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      />
+                      <ReferenceLine
+                        y={20}
+                        stroke="#34d399"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.4}
+                        label={{
+                          value: '원복 20',
+                          position: 'insideBottomRight',
+                          fill: '#6ee7b7',
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="vix"
+                        name="VIX (30일)"
+                        stroke="#fb7185"
+                        strokeWidth={2}
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="vix3m"
+                        name="VIX3M (3개월)"
+                        stroke="#38bdf8"
+                        strokeWidth={1.8}
+                        strokeDasharray="4 3"
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Active Indicator View: Planned (ma200 / hy_spread) */}
+        {activeSpec.status === 'planned' && (
+          <section className="rounded-2xl border border-[#24324d] bg-[#111726] p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-600/60 bg-slate-800/70 px-3 py-1 text-xs font-bold text-slate-200">
+                <Clock className="h-3.5 w-3.5 text-sky-400" />
+                {activeSpec.badge}
+              </div>
+              {snapshot && (
+                <span className="text-xs text-slate-400">기준일: {snapshot.latestDate}</span>
+              )}
+            </div>
+
+            {/* Live indicator preview card */}
+            {snapshot && activeSpec.id === 'ma200' && (
+              <div className="mt-5 grid gap-3 rounded-xl border border-[#1f2a40] bg-[#0b101d] p-4 sm:grid-cols-3">
+                <div>
+                  <div className="text-[11px] text-slate-400">현재 QQQ 종가</div>
+                  <div className="mt-0.5 text-xl font-extrabold text-white">
+                    ${snapshot.ma200Preview.qqqClose.toFixed(2)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">QQQ 200일 평균선</div>
+                  <div className="mt-0.5 text-xl font-extrabold text-slate-200">
+                    ${snapshot.ma200Preview.qqqMa200.toFixed(2)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">200일선 이격도</div>
+                  <div
+                    className={`mt-0.5 text-xl font-extrabold ${
+                      snapshot.ma200Preview.isAboveMa200 ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}
+                    {snapshot.ma200Preview.gapPct.toFixed(2)}%
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {snapshot && activeSpec.id === 'hy_spread' && (
+              <div className="mt-5 rounded-xl border border-[#1f2a40] bg-[#0b101d] p-4">
+                <div className="text-[11px] text-slate-400">현재 미국 하이일드 스프레드 (참고치)</div>
+                <div className="mt-0.5 text-2xl font-extrabold text-white">
+                  {snapshot.hySpreadPreview.value !== null
+                    ? `${snapshot.hySpreadPreview.value.toFixed(2)}%`
+                    : '-'}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  출처: FRED BAMLH0A0HYM2 (신용 위기 시 6~10% 이상 급등)
+                </p>
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2">
+              <h2 className="text-sm font-bold text-white">검증 예정 핵심 질문</h2>
+              <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                {(activeSpec.plannedQuestions ?? []).map((q) => (
+                  <li key={q} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" />
+                    <span>{q}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {activeSpec.roadmapNote && (
+              <p className="mt-5 rounded-xl bg-[#0b101d] px-4 py-3 text-xs text-slate-400">
+                {activeSpec.roadmapNote}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Collapsible Accordions */}
+        <section className="space-y-3">
+          <div className="rounded-2xl border border-[#1f2a40] bg-[#111726]">
+            <button
+              onClick={() => setShowConcept((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-white/[0.02]"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <Info className="h-4 w-4 text-sky-400" />
+                {activeSpec.shortName} 원리 &amp; 핵심 근거 정리
+              </span>
+              {showConcept ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+              )}
+            </button>
+            {showConcept && (
+              <div className="border-t border-[#1e293b] px-5 py-5">
+                <ol className="space-y-2.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  {activeSpec.conceptBullets.map((line, i) => (
+                    <li key={line} className="flex gap-2.5">
+                      <span className="shrink-0 font-bold text-sky-400">{i + 1}.</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-[#1f2a40] bg-[#111726]">
+            <button
+              onClick={() => setShowRoadmap((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-white/[0.02]"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold text-slate-100">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                공통 검증 원칙 &amp; 추가 예정 신호등 로드맵
+              </span>
+              {showRoadmap ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+              )}
+            </button>
+            {showRoadmap && (
+              <div className="space-y-3 border-t border-[#1e293b] px-5 py-5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                <p>
+                  <strong className="text-white">검증 원칙 (A03 · A04 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 신호등에 등록함.
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {FEAR_GREED_SIGNALS.map((sig) => (
+                    <div
+                      key={sig.id}
+                      className="rounded-xl border border-[#1e293b] bg-[#0b101d] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white">
+                          0{sig.order}. {sig.shortName}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_CHIP[sig.status]}`}
+                        >
+                          {sig.status === 'adopted' ? '합격' : '예정'}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-slate-400">
+                        진입: {sig.entryRule}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

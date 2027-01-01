@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "fetch-data": "node scripts/fetch-data.mjs",
     "generate-report": "node scripts/generate-report.mjs",
+    "generate-signals": "node scripts/generate-signal-snapshot.mjs",
     "run-ai-backtest": "node scripts/run-ai-prediction-backtest.mjs",
     "test": "vitest run"
   },

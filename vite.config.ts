@@ -70,6 +70,7 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'index.html'),
         'ai-prediction': path.resolve(__dirname, 'ai-prediction/index.html'),
+        'fear-greed-signals': path.resolve(__dirname, 'fear-greed-signals/index.html'),
         'asset-allocation': path.resolve(__dirname, 'asset-allocation/index.html'),
       },
     },
