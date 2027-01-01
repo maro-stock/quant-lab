@@ -300,7 +300,7 @@ export default function FearGreedApp() {
 
     const isaVerdict = sig.accounts?.isa
       ? {
-          text: '조건부 적용',
+          text: '효과 미미',
           sub: '3년차 금지 · 기본 유지도 충분',
           cls: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
         }
@@ -467,7 +467,7 @@ export default function FearGreedApp() {
                     <span
                       className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${STATUS_CHIP[sig.status]}`}
                     >
-                      {sig.status === 'adopted' ? '합격' : '예정'}
+                      {sig.status === 'adopted' ? '적용 추천' : '예정'}
                     </span>
                   </button>
                 );

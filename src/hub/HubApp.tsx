@@ -154,11 +154,11 @@ export default function HubApp() {
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400">연금저축 (VIX≥35 · 금 유지)</div>
-                  <div className="mt-0.5 text-lg font-bold text-emerald-400">합격 (7억 7,799만)</div>
+                  <div className="mt-0.5 text-lg font-bold text-emerald-400">적용 추천 (7억 7,799만)</div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400">중개형 ISA (3년차 금지)</div>
-                  <div className="mt-0.5 text-lg font-bold text-amber-300">조건부 합격</div>
+                  <div className="mt-0.5 text-lg font-bold text-amber-300">효과 미미</div>
                 </div>
               </div>
             </div>
