@@ -3,6 +3,7 @@ import {
   Brain,
   Gauge,
   PieChart,
+  Layers,
   ExternalLink,
   ArrowRight,
   ShieldCheck,
@@ -51,7 +52,7 @@ export default function HubApp() {
             직접 검증하는 투자 전략 리포트
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">익일 시가 체결 · 원화(KRW) 환노출 · 미국 배당세 15% · 실제 수수료·슬리피지 · 롤링 검증</strong> 원칙으로 돌려본 실험들을 독립 페이지로 공개함.
+            말뿐인 투자 공식이 아니라 <strong className="text-slate-200">데이터로 이론을 먼저 검증하고, 실제 계좌에 그대로 적용해 성과를 추적·평가</strong>하는 투자 실험실임.
           </p>
         </header>
 
@@ -168,31 +169,9 @@ export default function HubApp() {
             </div>
           </a>
 
-          {/* Card 3: Asset Allocation Backtest */}
+          {/* Left Bottom Card: Pension Tracker */}
           <a
-            href="./asset-allocation/"
-            className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-sky-500/50 hover:shadow-lg hover:shadow-sky-500/10"
-          >
-            <div>
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                <PieChart className="h-5 w-5" />
-              </div>
-              <h2 className="text-lg font-bold text-white transition group-hover:text-sky-200">
-                연금저축·ISA ETF 최적 조합 백테스트
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                나스닥100·S&amp;P500·SCHD·KRX금현물·CD금리 135개 조합의 5년 롤링 백테스트 순위표와 파라미터 평원 리포트임.
-              </p>
-            </div>
-            <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-sky-400 transition group-hover:translate-x-1">
-              리포트 열기
-              <ArrowRight className="h-4 w-4" />
-            </div>
-          </a>
-
-          {/* Card 4: External Pension Tracker */}
-          <a
-            href="https://maro-stock.github.io/Pension-tracker/"
+            href="https://maro-stock.github.io/Pension-tracker/#pension"
             target="_blank"
             rel="noopener noreferrer"
             className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-500/10"
@@ -200,20 +179,49 @@ export default function HubApp() {
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <ExternalLink className="h-5 w-5" />
+                  <PieChart className="h-5 w-5" />
                 </div>
                 <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  외부 운영 사이트
+                  실시간 · 70:20:10
                 </span>
               </div>
               <h2 className="text-lg font-bold text-white transition group-hover:text-emerald-200">
-                연금저축 자산배분 트래커 (Pension-tracker)
+                연금저축 자산배분 트래커
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                별도로 운영 중인 실전 연금저축 자산배분 현황 트래커임. 기존 주소 그대로 유지됨.
+                나스닥100 70 · 미국배당다우 20 · KRX금현물 10 비중으로 운용 중인 실전 연금저축 계좌를 총액 1,000만 원 기준으로 환산해 실시간 추적함.
               </p>
             </div>
             <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition group-hover:translate-x-1">
+              새 탭에서 열기
+              <ExternalLink className="h-3.5 w-3.5" />
+            </div>
+          </a>
+
+          {/* Right Bottom Card: ISA Tracker */}
+          <a
+            href="https://maro-stock.github.io/Pension-tracker/#isa"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group flex flex-col justify-between rounded-2xl border border-[#1f2a40] bg-[#111726] p-6 transition hover:border-sky-500/50 hover:shadow-lg hover:shadow-sky-500/10"
+          >
+            <div>
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                  <Layers className="h-5 w-5" />
+                </div>
+                <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                  실시간 · 60:20:20
+                </span>
+              </div>
+              <h2 className="text-lg font-bold text-white transition group-hover:text-sky-200">
+                ISA 자산배분 트래커
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                나스닥100 60 · KRX금현물 20 · CD금리 20 비중으로 운용 중인 3년 만기 중개형 ISA 계좌를 총액 1,000만 원 기준으로 환산해 실시간 추적함.
+              </p>
+            </div>
+            <div className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-sky-400 transition group-hover:translate-x-1">
               새 탭에서 열기
               <ExternalLink className="h-3.5 w-3.5" />
             </div>
