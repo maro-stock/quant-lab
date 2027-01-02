@@ -340,16 +340,16 @@ export default function FearGreedApp() {
         <div>
           {/* Top row: Traffic light + Name + Live Status */}
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <TrafficLightDots state={lightState} />
-              <div>
+              <div className="min-w-0">
                 <div className="text-[11px] font-bold text-slate-500">신호등 0{sig.order}</div>
-                <h2 className="text-lg font-extrabold text-white transition group-hover:text-sky-200">
+                <h2 className="whitespace-nowrap text-base font-extrabold text-white transition group-hover:text-sky-200">
                   {sig.shortName}
                 </h2>
               </div>
             </div>
-            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusBadgeCls}`}>
+            <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-bold ${statusBadgeCls}`}>
               {statusBadgeText}
             </span>
           </div>
