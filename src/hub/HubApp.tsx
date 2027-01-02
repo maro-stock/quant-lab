@@ -142,8 +142,8 @@ export default function HubApp() {
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
                 {hyPublished
-                  ? '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선·하이일드 스프레드는 단독 비추천으로 정리됨.'
-                  : '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선은 단독 비추천으로 정리됐고 하이일드 스프레드도 1월 4일 정오 공개 예정임.'}
+                  ? '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 효과 우수(연금저축), 나스닥 200일선·하이일드 스프레드는 단독 비추천으로 정리됨.'
+                  : '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 효과 우수(연금저축), 나스닥 200일선은 단독 비추천으로 정리됐고 하이일드 스프레드도 1월 4일 정오 공개 예정임.'}
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/25 p-4 sm:grid-cols-4">
@@ -163,7 +163,7 @@ export default function HubApp() {
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400">연금저축 (VIX≥35 · 금 유지)</div>
-                  <div className="mt-0.5 text-lg font-bold text-emerald-400">적용 추천 (7억 7,799만)</div>
+                  <div className="mt-0.5 text-lg font-bold text-emerald-400">효과 우수 (7억 7,799만)</div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400">중개형 ISA (3년차 금지)</div>

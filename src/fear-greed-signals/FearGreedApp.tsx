@@ -533,7 +533,7 @@ export default function FearGreedApp() {
             </section>
 
             <footer className="rounded-2xl border border-[#1f2a40] bg-[#0f1523] p-4 text-xs leading-relaxed text-slate-400">
-              <span className="font-bold text-slate-200">공통 검증 원칙:</span> t일 종가 신호 → t+1일 체결 · 원화(KRW) 환노출 · 배당세 15% · 거래비용 반영 · 단순 비중 고정 대조군과 비교해 진짜 타이밍 효과가 있는 지표만 적용 추천 처리함.
+              <span className="font-bold text-slate-200">공통 검증 원칙:</span> t일 종가 신호 → t+1일 체결 · 원화(KRW) 환노출 · 배당세 15% · 거래비용 반영 · 단순 비중 고정 대조군과 비교해 진짜 타이밍 효과가 있는 지표만 효과 우수로 분류함.
             </footer>
           </>
         )}
@@ -1193,7 +1193,7 @@ export default function FearGreedApp() {
                 {showRoadmap && (
                   <div className="space-y-3 border-t border-[#1e293b] px-5 py-5 text-xs leading-relaxed text-slate-300 sm:text-sm">
                     <p>
-                      <strong className="text-white">검증 원칙 (전 편 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 적용 추천 처리함.
+                      <strong className="text-white">검증 원칙 (전 편 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 효과 우수로 분류함.
                     </p>
                   </div>
                 )}
