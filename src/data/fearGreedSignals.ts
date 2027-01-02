@@ -1,5 +1,21 @@
 import type { IndicatorSignalSpec } from '../types/fearGreed';
 
+export function isPreviewQuery(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const v = params.get('preview');
+  return v === '1' || v === 'true';
+}
+
+export function isSignalPublished(spec: IndicatorSignalSpec, preview = false, nowMs = Date.now()): boolean {
+  if (spec.status === 'planned') return false;
+  if (preview) return true;
+  if (!spec.publishAt) return true;
+  const t = Date.parse(spec.publishAt);
+  if (Number.isNaN(t)) return true;
+  return nowMs >= t;
+}
+
 export const FEAR_GREED_SIGNALS: IndicatorSignalSpec[] = [
   {
     id: 'vix',
@@ -398,25 +414,213 @@ export const FEAR_GREED_SIGNALS: IndicatorSignalSpec[] = [
     id: 'hy_spread',
     order: 3,
     shortName: '하이일드 스프레드',
-    title: '미국 하이일드 스프레드 (검증 예정)',
-    badge: '검증 예정',
-    chipLabel: '예정',
-    status: 'planned',
+    title: '하이일드 스프레드 급등하면 진짜 매수 기회일까?',
+    plannedTitle: '미국 하이일드 스프레드 (검증 예정)',
+    plannedSummaryLine:
+      '채권 시장의 신용 공포를 재는 지표임. 1월 4일 정오(12:00) 검증 결과 공개 예정임.',
+    badge: '단독 비추천',
+    chipLabel: '단독 비추천',
+    status: 'rejected',
+    publishAt: '2027-01-04T12:00:00+09:00',
     summaryLine:
-      '주식 옵션(VIX)이 아니라 채권 시장의 신용 공포를 재는 지표임. 같은 기준으로 검증 후 통과 시 신호등에 추가할 예정임.',
-    entryRule: '검증 후 확정 예정',
-    exitRule: '검증 후 확정 예정',
+      '겉으로 수익이 높아 보여도 단순 비중 고정에 밀리는 착시가 컸고, 한 번 치솟으면 수년간 원복이 안 돼 연금저축·ISA 모두 단독 비추천임.',
+    entryRule: '하이일드 ≥ 6.0%',
+    exitRule: '하이일드 ≤ 4.0%',
     corePrinciple:
-      '부실 기업 채권 금리와 안전 국채 금리 차이(스프레드)가 급등하는 진짜 신용 위기 구간을 예외 매수 타이밍으로 쓸 수 있는지 따져봄.',
+      '원복을 평시 안정 수준(4.0% 이하)에 고정한 뒤 진입 기준을 5.0%·5.5%·6.0%·7.0%·8.0%로 바꿔 검증함. 채권 스프레드는 원복이 너무 느려 예외 매수 버튼으로는 둔함.',
+    accounts: {
+      pension: {
+        id: 'pension',
+        accountLabel: '연금저축 (20년 장기)',
+        horizonLabel: '1999~2026 · 20년 적립식 롤링 94개 · 원금 1.2억',
+        verdictBadge: '사용 비추천',
+        overviewBadge: '사용 비추천',
+        overviewSub: '단순 고정보다 열세 · 최악 -74.8%',
+        verdictStatus: 'rejected',
+        basePortfolio: '나스닥 70 : 미국배당 20 : 금 10',
+        actionRule: '원복 지연·단순 고정 대비 수익 열세 · 기본 리밸런싱 권장',
+        testBasis: 't일 FRED 종가 신호 → t+1일 체결 · 원화 환노출 · 배당세 15% · 원복 4.0% 이하',
+        selectedLabel: '하이일드 ≥ 6.0% (비추천)',
+        selectedFinalMan: 76059,
+        selectedMddPct: -25.4,
+        baseFinalMan: 72406,
+        baseMddPct: -24.3,
+        fixedControlLabel: '나스닥 79.4% 단순 고정',
+        fixedControlFinalMan: 77292,
+        fixedControlMddPct: -24.7,
+        deltaVsBaseMan: 3653,
+        deltaVsControlMan: -1233,
+        summaryNote:
+          '하이일드 ≥ 6.0%는 20년 중 거의 절반(47.1%)을 나스닥 90%로 들고 있어 기본(7억 2,406만)보다 높아 보일 뿐, 평균 비중을 맞춘 단순 고정(7억 7,292만)보다 오히려 -1,233만 원 낮았음.',
+        rejectedNote:
+          'VIX≥35(7억 7,799만 · MDD -24.4%) 대비 중앙 낙폭(-25.4~-25.9%)과 최악 낙폭(-74~-76%) 모두 밀림. 2022년 금리 인상기(피크 5.99%)·2025년 관세 쇼크(피크 4.61%)에선 6.0% 신호가 아예 울리지도 않았음.',
+        yDomain: [71500, 80500],
+        rows: [
+          {
+            key: 'base',
+            label: '기본 (70:20:10)',
+            shortLabel: '기본',
+            finalMan: 72406,
+            mddPct: -24.3,
+            kind: 'base',
+          },
+          {
+            key: 'fixed',
+            label: '나스닥 79.4% 단순 고정',
+            shortLabel: '단순고정',
+            finalMan: 77292,
+            mddPct: -24.7,
+            kind: 'control',
+            note: '대조군 우위',
+          },
+          {
+            key: 'hy5',
+            label: '하이일드 ≥ 5.0%',
+            shortLabel: '5.0%',
+            finalMan: 79375,
+            mddPct: -25.4,
+            kind: 'candidate',
+          },
+          {
+            key: 'hy6',
+            label: '하이일드 ≥ 6.0% (비추천)',
+            shortLabel: '6.0%',
+            finalMan: 76059,
+            mddPct: -25.4,
+            kind: 'warning',
+            note: '최악 -74.8%',
+          },
+          {
+            key: 'hy7',
+            label: '하이일드 ≥ 7.0%',
+            shortLabel: '7.0%',
+            finalMan: 76000,
+            mddPct: -25.7,
+            kind: 'candidate',
+          },
+          {
+            key: 'hy8',
+            label: '하이일드 ≥ 8.0%',
+            shortLabel: '8.0%',
+            finalMan: 77426,
+            mddPct: -25.9,
+            kind: 'candidate',
+          },
+          {
+            key: 'vix35',
+            label: '★ VIX ≥ 35 (VIX지수편 1등 비교)',
+            shortLabel: '★VIX≥35',
+            finalMan: 77799,
+            mddPct: -24.4,
+            kind: 'benchmark',
+            note: 'VIX지수편 1등 우위',
+          },
+        ],
+      },
+      isa: {
+        id: 'isa',
+        accountLabel: '중개형 ISA (3년 만기)',
+        horizonLabel: '1999~2026 · 3년 적립식 롤링 298개 · 원금 6,000만',
+        verdictBadge: '사용 비추천',
+        overviewBadge: '사용 비추천',
+        overviewSub: '최악 만기 3,003만 붕괴 · 기본 권장',
+        verdictStatus: 'rejected',
+        basePortfolio: '나스닥 60 : 금 20 : CD 20',
+        actionRule: '3년차 금지 걸어도 최악 만기 붕괴 · 기본 리밸런싱 권장',
+        testBasis: 't일 FRED 신호 → t+1일 체결 · 원화 환노출 · 거래비용 0.05% · 원복 4.0% 이하',
+        selectedLabel: '하이일드 ≥ 6.0% (비추천)',
+        selectedFinalMan: 7604,
+        selectedMddPct: -16.2,
+        baseFinalMan: 7414,
+        baseMddPct: -14.9,
+        fixedControlLabel: '단순 비중 고정',
+        fixedControlFinalMan: 7540,
+        fixedControlMddPct: -16.8,
+        deltaVsBaseMan: 190,
+        deltaVsControlMan: 64,
+        summaryNote:
+          '금 20% 유지·3년차 신규 금지를 걸어도 중앙 MDD가 -16.2%로 밀리고, 1~2년차 진입 후 원복이 안 돼 3년차 만기까지 CD 방패 없이 맞으며 최악 만기가 3,003만 원(기본 3,849만)까지 무너짐.',
+        rejectedNote:
+          '하이일드 전 구간(5~8%)이 3년차 금지·제한 없음 모두 -16.2%대에 밀집해 방어력을 잃음. 3년 만기 ISA에는 기본 60:20:20 유지가 훨씬 안전함.',
+        yDomain: [7350, 7720],
+        rows: [
+          {
+            key: 'base',
+            label: '기본 (60:20:20)',
+            shortLabel: '기본',
+            finalMan: 7414,
+            mddPct: -14.9,
+            kind: 'base',
+          },
+          {
+            key: 'fixed',
+            label: '단순 비중 고정',
+            shortLabel: '단순고정',
+            finalMan: 7540,
+            mddPct: -16.8,
+            kind: 'control',
+            note: '대조군',
+          },
+          {
+            key: 'hy5',
+            label: '하이일드 ≥ 5.0% (3년차 금지)',
+            shortLabel: '5.0%',
+            finalMan: 7673,
+            mddPct: -16.2,
+            kind: 'candidate',
+          },
+          {
+            key: 'hy6',
+            label: '하이일드 ≥ 6.0% (비추천)',
+            shortLabel: '6.0%',
+            finalMan: 7604,
+            mddPct: -16.2,
+            kind: 'warning',
+            note: '최악 3,003만',
+          },
+          {
+            key: 'hy7',
+            label: '하이일드 ≥ 7.0%',
+            shortLabel: '7.0%',
+            finalMan: 7620,
+            mddPct: -16.2,
+            kind: 'candidate',
+          },
+          {
+            key: 'hy8',
+            label: '하이일드 ≥ 8.0%',
+            shortLabel: '8.0%',
+            finalMan: 7596,
+            mddPct: -16.2,
+            kind: 'candidate',
+          },
+          {
+            key: 'vix35',
+            label: '★ VIX ≥ 35 (VIX지수편 1등 비교)',
+            shortLabel: '★VIX≥35',
+            finalMan: 7516,
+            mddPct: -15.4,
+            kind: 'benchmark',
+            note: 'VIX지수편 1등 우위',
+          },
+        ],
+      },
+    },
     conceptBullets: [
-      '하이일드 스프레드는 주식시장이 일시적으로 흔들릴 때보다, 실제 기업 부도·유동성 위기가 번질 때 크게 치솟는 특징이 있음.',
-      '데이터 출처: FRED(BAMLH0A0HYM2, 2023-12 이전 BAA10Y 합성 보정) 기반으로 이미 프로젝트에 수집되어 있음.',
+      '하이일드 스프레드는 신용등급이 낮은 기업 채권(정크본드) 금리에서 미국 국채 금리를 뺀 차이로, 평시 3~4%대·위기 시 6~10% 이상으로 치솟음.',
+      'VIX가 단기 심리를 본다면 하이일드 스프레드는 채권 시장이 느끼는 기업 부도·신용 위험을 보여 줌.',
+      '1999~2026년 중앙값이 4.56%이므로 평시 복귀 기준을 4.0% 이하로 고정하고 진입 기준(5.0~8.0%)을 비교했음.',
+      '하이일드 스프레드는 한 번 치솟으면 4.0% 이하로 내려오는 데 수년이 걸려 6.0% 기준만 써도 20년 중 47.1%를 나스닥 90%로 보유하게 됨.',
+      '평균 비중(79.4%)을 똑같이 맞춘 단순 고정 대조군(7억 7,292만)과 비교하면 5.5%·6.0%·7.0% 진입 모두 오히려 수익이 낮아 착시였음이 드러남.',
+      '현금이 넉넉한 빅테크 중심의 나스닥100은 2022년 금리 인상기(피크 5.99%)나 2025년 4월 관세 쇼크(피크 4.61%)처럼 신용 위기가 아닌 급락장에서 6.0% 신호가 아예 울리지 않았음.',
+      '중개형 ISA에서는 1~2년차에 진입한 뒤 원복이 늦어 3년차 만기까지 CD 방패 없이 맞으면서 최악 만기가 3,003만 원(기본 3,849만)까지 무너짐.',
+      '개별 지표 3부작 결론: 단기 패닉에 즉각 반응하고 빠르게 원복하는 VIX가 단독 1등이며, 다음 종합 결합편에서 역할 분담 조합을 검증할 예정임.',
     ],
     plannedQuestions: [
       'VIX ≥ 35가 못 거르는 장기 침체(2000·2008·2022)에서 신용 스프레드가 진짜 바닥을 잡아주는지?',
       '단순 비중 고정 대조군 대비 타이밍 알파가 존재하는지?',
       '연금저축(20년)과 ISA(3년) 중 어느 계좌에 더 어울리는지?',
     ],
-    roadmapNote: '다음 편(A06) 백테스트가 끝나는 대로 이 탭에 결과·그래프·합격 여부를 바로 채워 넣을 예정임.',
+    roadmapNote: '1월 4일 오후 12시(정오)에 하이일드 스프레드 검증 결과가 자동 공개됨.',
   },
 ];

@@ -62,7 +62,7 @@ async function fetchYahooRecentCloses(symbol, range = '1y') {
   return out;
 }
 
-async function fetchLatestFredValue(seriesId) {
+async function fetchFredSeries(seriesId) {
   const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
   const res = await fetch(url, {
     headers: { 'User-Agent': UA },
@@ -70,12 +70,17 @@ async function fetchLatestFredValue(seriesId) {
   });
   if (!res.ok) throw new Error(`FRED HTTP ${res.status} for ${seriesId}`);
   const lines = (await res.text()).trim().split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 1; i--) {
-    const [, valStr] = lines[i].split(',');
-    const val = Number(valStr);
-    if (Number.isFinite(val)) return Number(val.toFixed(2));
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const [date, valStr] = lines[i].split(',');
+    const trimmed = (valStr ?? '').trim();
+    if (!date || !trimmed || trimmed === '.') continue;
+    const val = Number(trimmed);
+    if (Number.isFinite(val) && val > 0) {
+      rows.push({ date: date.trim(), value: Number(val.toFixed(2)) });
+    }
   }
-  return null;
+  return rows;
 }
 
 function loadExistingSnapshot() {
@@ -234,10 +239,61 @@ async function main() {
     console.warn('[Warn] QQQ MA200 soft-refresh skipped:', err.message);
   }
 
-  let hySpreadPreview = prev?.hySpreadPreview ?? { value: null };
+  let hySpreadPreview = prev?.hySpreadPreview ?? {
+    value: null,
+    light: 'normal_restore',
+    lightLabel: '평시 유지 · 원복 (4.0% 이하)',
+  };
+  let hyHistory = prev?.hyHistory ?? [];
   try {
-    const hyVal = await fetchLatestFredValue('BAMLH0A0HYM2');
-    if (hyVal !== null) hySpreadPreview = { value: hyVal };
+    const fredRows = await fetchFredSeries('BAMLH0A0HYM2');
+    // Seed 2020~2023 from local market-data.json if available, then overlay latest FRED rows
+    const mergedHy = new Map();
+    const marketPath = path.join(ROOT, 'public', 'data', 'market-data.json');
+    if (fs.existsSync(marketPath)) {
+      const md = JSON.parse(fs.readFileSync(marketPath, 'utf8'));
+      for (let i = 0; i < md.dates.length; i++) {
+        if (md.dates[i] >= '2020-01-01' && typeof md.macro.hySpread[i] === 'number') {
+          mergedHy.set(md.dates[i], Number(md.macro.hySpread[i].toFixed(2)));
+        }
+      }
+    }
+    for (const r of fredRows) {
+      if (r.date >= '2020-01-01') mergedHy.set(r.date, r.value);
+    }
+    const hyDates = [...mergedHy.keys()].sort();
+    if (hyDates.length > 0) {
+      const latestHy = mergedHy.get(hyDates[hyDates.length - 1]);
+      let hyLight = 'normal_restore';
+      let hyLightLabel = '평시 유지 · 원복 (4.0% 이하)';
+      if (latestHy >= 6.0) {
+        hyLight = 'buy_trigger';
+        hyLightLabel = '신용 경색 · 진입 구간 (6.0% 이상)';
+      } else if (latestHy > 4.0) {
+        hyLight = 'watch';
+        hyLightLabel = '4~6% 대기 구간';
+      }
+      hySpreadPreview = { value: latestHy, light: hyLight, lightLabel: hyLightLabel };
+
+      const hist = [];
+      let lastKeptHy = -1;
+      for (let i = 0; i < hyDates.length; i++) {
+        const val = mergedHy.get(hyDates[i]);
+        const isReg = i % 5 === 0;
+        const isLast = i === hyDates.length - 1;
+        const isPeak =
+          val >= 6.0 &&
+          i > 0 &&
+          i < hyDates.length - 1 &&
+          val >= mergedHy.get(hyDates[i - 1]) &&
+          val >= mergedHy.get(hyDates[i + 1]);
+        if ((isReg || isLast || isPeak) && i !== lastKeptHy) {
+          hist.push({ date: hyDates[i], value: val });
+          lastKeptHy = i;
+        }
+      }
+      if (hist.length > 0) hyHistory = hist;
+    }
   } catch (err) {
     console.warn('[Warn] FRED HY spread soft-refresh skipped:', err.message);
   }
@@ -262,6 +318,7 @@ async function main() {
     hySpreadPreview,
     vixHistory,
     ma200History,
+    hyHistory,
   };
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });

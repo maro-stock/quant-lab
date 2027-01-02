@@ -45,6 +45,10 @@ export interface IndicatorSignalSpec {
   badge: string;
   chipLabel: string;
   status: SignalStatus;
+  /** Optional ISO timestamp with timezone (e.g. '2027-01-04T12:00:00+09:00'). Before this time, shown as planned unless ?preview=1 */
+  publishAt?: string;
+  plannedTitle?: string;
+  plannedSummaryLine?: string;
   summaryLine: string;
   entryRule: string;
   exitRule: string;
@@ -67,6 +71,11 @@ export interface VixHistoryPoint {
 export interface Ma200HistoryPoint {
   date: string;
   gapPct: number;
+}
+
+export interface HyHistoryPoint {
+  date: string;
+  value: number;
 }
 
 export type TrafficLightState = 'buy_trigger' | 'watch' | 'caution' | 'normal_restore';
@@ -97,7 +106,10 @@ export interface FearGreedSnapshot {
   };
   hySpreadPreview: {
     value: number | null;
+    light?: TrafficLightState;
+    lightLabel?: string;
   };
   vixHistory: VixHistoryPoint[];
   ma200History?: Ma200HistoryPoint[];
+  hyHistory?: HyHistoryPoint[];
 }

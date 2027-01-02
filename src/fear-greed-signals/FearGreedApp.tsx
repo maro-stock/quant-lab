@@ -24,7 +24,11 @@ import {
   Line,
   ReferenceLine,
 } from 'recharts';
-import { FEAR_GREED_SIGNALS } from '../data/fearGreedSignals';
+import {
+  FEAR_GREED_SIGNALS,
+  isPreviewQuery,
+  isSignalPublished,
+} from '../data/fearGreedSignals';
 import type {
   AccountSignalResult,
   FearGreedSnapshot,
@@ -62,7 +66,14 @@ function parseHashId(): SignalId | null {
 
 const LIGHT_STYLE: Record<
   TrafficLightState,
-  { border: string; bg: string; badge: string; vixLabel: string; ma200Label: string }
+  {
+    border: string;
+    bg: string;
+    badge: string;
+    vixLabel: string;
+    ma200Label: string;
+    hyLabel: string;
+  }
 > = {
   buy_trigger: {
     border: 'border-rose-500/50',
@@ -70,6 +81,7 @@ const LIGHT_STYLE: Record<
     badge: 'bg-rose-500/20 text-rose-200',
     vixLabel: '빨간불 · 예외 매수 발동',
     ma200Label: '빨간불 · 과매도 (-10%↓)',
+    hyLabel: '빨간불 · 6.0%↑ 신용경색',
   },
   watch: {
     border: 'border-amber-500/40',
@@ -77,6 +89,7 @@ const LIGHT_STYLE: Record<
     badge: 'bg-amber-500/20 text-amber-200',
     vixLabel: '노란불 · 경계 관찰',
     ma200Label: '주황불 · 0~-10% 대기',
+    hyLabel: '주황불 · 4~6% 대기',
   },
   caution: {
     border: 'border-amber-500/30',
@@ -84,6 +97,7 @@ const LIGHT_STYLE: Record<
     badge: 'bg-amber-500/15 text-amber-200',
     vixLabel: '노란불 · 원복 대기/관망',
     ma200Label: '주황불 · 0~-10% 대기',
+    hyLabel: '주황불 · 4~6% 대기',
   },
   normal_restore: {
     border: 'border-emerald-500/35',
@@ -91,6 +105,7 @@ const LIGHT_STYLE: Record<
     badge: 'bg-emerald-500/20 text-emerald-200',
     vixLabel: '초록불 · 평시 안정',
     ma200Label: '초록불 · 평시 유지',
+    hyLabel: '초록불 · 평시 유지',
   },
 };
 
@@ -150,6 +165,7 @@ export default function FearGreedApp() {
   const [accountTab, setAccountTab] = useState<'pension' | 'isa'>('pension');
   const [showConcept, setShowConcept] = useState<boolean>(false);
   const [showRoadmap, setShowRoadmap] = useState<boolean>(false);
+  const previewMode = useMemo(() => isPreviewQuery(), []);
 
   useEffect(() => {
     const load = async () => {
@@ -175,13 +191,15 @@ export default function FearGreedApp() {
     setAccountTab('pension');
     setShowConcept(false);
     setShowRoadmap(false);
-    window.history.replaceState(null, '', `#${id}`);
+    const search = window.location.search;
+    window.history.replaceState(null, '', `${search}#${id}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const backToOverview = () => {
     setSelectedId(null);
-    window.history.replaceState(null, '', window.location.pathname);
+    const search = window.location.search;
+    window.history.replaceState(null, '', `${window.location.pathname}${search}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -190,9 +208,10 @@ export default function FearGreedApp() {
     [selectedId],
   );
 
-  const activeAccount: AccountSignalResult | null = activeSpec?.accounts
-    ? activeSpec.accounts[accountTab]
-    : null;
+  const activePublished = activeSpec ? isSignalPublished(activeSpec, previewMode) : false;
+
+  const activeAccount: AccountSignalResult | null =
+    activePublished && activeSpec?.accounts ? activeSpec.accounts[accountTab] : null;
 
   const vixLightState: TrafficLightState = snapshot?.vix.light ?? 'normal_restore';
   const vixLightStyle = LIGHT_STYLE[vixLightState];
@@ -205,6 +224,15 @@ export default function FearGreedApp() {
     return 'normal_restore';
   }, [snapshot]);
   const ma200LightStyle = LIGHT_STYLE[ma200LightState];
+
+  const hyLightState: TrafficLightState = useMemo(() => {
+    if (!snapshot || snapshot.hySpreadPreview.value === null) return 'normal_restore';
+    if (snapshot.hySpreadPreview.light) return snapshot.hySpreadPreview.light;
+    if (snapshot.hySpreadPreview.value >= 6.0) return 'buy_trigger';
+    if (snapshot.hySpreadPreview.value > 4.0) return 'watch';
+    return 'normal_restore';
+  }, [snapshot]);
+  const hyLightStyle = LIGHT_STYLE[hyLightState];
 
   const renderVerdictCard = (acc: AccountSignalResult) => {
     const accentColor =
@@ -272,8 +300,20 @@ export default function FearGreedApp() {
           <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3.5 py-2.5 text-xs">
             <span className="shrink-0 text-slate-400">단순 비중 고정 대비</span>
             <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-sm font-extrabold text-slate-100">
-                {acc.deltaVsControlMan > 0 ? `+${fmtMan(acc.deltaVsControlMan)}` : '차이 없음 (0원)'}
+              <span
+                className={`text-sm font-extrabold ${
+                  acc.deltaVsControlMan < 0
+                    ? 'text-rose-300'
+                    : acc.deltaVsControlMan > 0
+                      ? 'text-slate-100'
+                      : 'text-slate-300'
+                }`}
+              >
+                {acc.deltaVsControlMan > 0
+                  ? `+${fmtMan(acc.deltaVsControlMan)}`
+                  : acc.deltaVsControlMan < 0
+                    ? fmtMan(acc.deltaVsControlMan)
+                    : '차이 없음 (0원)'}
               </span>
               <span className="text-slate-500">·</span>
               <span className="text-[11px] font-semibold text-slate-400">타이밍 효과</span>
@@ -286,27 +326,38 @@ export default function FearGreedApp() {
 
   // ---------- Overview Card (Simple 3-second Traffic Light + Account Verdict) ----------
   const renderOverviewCard = (sig: IndicatorSignalSpec) => {
+    const published = isSignalPublished(sig, previewMode);
     const isVix = sig.id === 'vix';
     const isMa200 = sig.id === 'ma200';
-    const isVerified = Boolean(sig.accounts);
+    const isHy = sig.id === 'hy_spread';
+    const isVerified = published && Boolean(sig.accounts);
+    const effectiveStatus: IndicatorSignalSpec['status'] = published ? sig.status : 'planned';
 
-    const lightState: TrafficLightState | 'planned' = isVix
-      ? vixLightState
-      : isMa200
-        ? ma200LightState
-        : 'planned';
+    const lightState: TrafficLightState | 'planned' = !published
+      ? 'planned'
+      : isVix
+        ? vixLightState
+        : isMa200
+          ? ma200LightState
+          : hyLightState;
 
-    const statusBadgeText = isVix
-      ? vixLightStyle.vixLabel
-      : isMa200
-        ? ma200LightStyle.ma200Label
-        : '검증 예정';
+    const statusBadgeText = !published
+      ? sig.publishAt
+        ? '1/4 12:00 공개'
+        : '검증 예정'
+      : isVix
+        ? vixLightStyle.vixLabel
+        : isMa200
+          ? ma200LightStyle.ma200Label
+          : hyLightStyle.hyLabel;
 
-    const statusBadgeCls = isVix
-      ? vixLightStyle.badge
-      : isMa200
-        ? ma200LightStyle.badge
-        : 'bg-slate-700/60 text-slate-300';
+    const statusBadgeCls = !published
+      ? 'bg-slate-700/60 text-slate-300'
+      : isVix
+        ? vixLightStyle.badge
+        : isMa200
+          ? ma200LightStyle.badge
+          : hyLightStyle.badge;
 
     const currentReading = isVix
       ? snapshot
@@ -316,17 +367,21 @@ export default function FearGreedApp() {
         ? snapshot
           ? `현재 QQQ $${snapshot.ma200Preview.qqqClose.toFixed(1)} · 이격도 ${snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}${snapshot.ma200Preview.gapPct.toFixed(1)}%`
           : '기준: 200일선 -10% 이하'
-        : snapshot && snapshot.hySpreadPreview.value !== null
-          ? `참고: 현재 스프레드 ${snapshot.hySpreadPreview.value.toFixed(2)}%`
-          : '미국 하이일드 신용 스프레드';
+        : isHy && published
+          ? snapshot && snapshot.hySpreadPreview.value !== null
+            ? `현재 스프레드 ${snapshot.hySpreadPreview.value.toFixed(2)}% · 진입 ≥ 6.0%`
+            : '기준: 6.0%↑ 진입 · 4.0%↓ 원복'
+          : snapshot && snapshot.hySpreadPreview.value !== null
+            ? `참고: 현재 스프레드 ${snapshot.hySpreadPreview.value.toFixed(2)}%`
+            : '미국 하이일드 신용 스프레드';
 
-    const pension = sig.accounts?.pension;
-    const isa = sig.accounts?.isa;
+    const pension = isVerified ? sig.accounts?.pension : undefined;
+    const isa = isVerified ? sig.accounts?.isa : undefined;
 
     const cardBorder =
-      sig.status === 'adopted'
+      effectiveStatus === 'adopted'
         ? 'border-emerald-500/35 bg-gradient-to-b from-[#131b2c] to-[#111726] hover:border-emerald-400/60 hover:shadow-lg hover:shadow-emerald-500/10'
-        : sig.status === 'rejected'
+        : effectiveStatus === 'rejected'
           ? 'border-rose-500/30 bg-[#111726] hover:border-rose-400/55'
           : 'border-[#1f2a40] bg-[#111726] hover:border-sky-500/40';
 
@@ -402,14 +457,14 @@ export default function FearGreedApp() {
         {/* Footer CTA */}
         <div
           className={`mt-5 flex items-center justify-between border-t border-[#1e293b] pt-3 text-xs font-bold ${
-            sig.status === 'adopted'
+            effectiveStatus === 'adopted'
               ? 'text-emerald-300'
               : isVerified
                 ? 'text-slate-300 group-hover:text-sky-300'
                 : 'text-slate-400 group-hover:text-sky-300'
           }`}
         >
-          <span>{isVerified ? '상세 백테스트 결과 보기' : '검증 계획 보기'}</span>
+          <span>{isVerified ? '상세 백테스트 결과 보기' : '공개 예정 안내 보기'}</span>
           <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
         </div>
       </button>
@@ -423,7 +478,7 @@ export default function FearGreedApp() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2">
             <a
-              href="../"
+              href={previewMode ? '../?preview=1' : '../'}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324d] bg-[#131a2a] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-sky-500/50 hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -447,6 +502,15 @@ export default function FearGreedApp() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+        {previewMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+            <span>
+              <strong className="font-bold">미리보기 모드 (?preview=1)</strong> · 1월 4일 오후 12시 공개 예정인 &apos;하이일드 스프레드&apos; 편이 미리 열려 있음.
+            </span>
+            <span className="text-[11px] text-amber-300/80">일반 방문자에게는 정오 전까지 공개 예정으로 표시됨</span>
+          </div>
+        )}
+
         {/* ================= LEVEL 1: SIMPLE OVERVIEW ================= */}
         {!activeSpec && (
           <>
@@ -481,6 +545,9 @@ export default function FearGreedApp() {
             <div className="flex flex-wrap items-center gap-2">
               {FEAR_GREED_SIGNALS.map((sig) => {
                 const isActive = sig.id === activeSpec.id;
+                const sigPub = isSignalPublished(sig, previewMode);
+                const chipStatus = sigPub ? sig.status : 'planned';
+                const chipText = sigPub ? sig.chipLabel : '1/4 공개';
                 return (
                   <button
                     key={sig.id}
@@ -495,9 +562,9 @@ export default function FearGreedApp() {
                     <span className="text-slate-500">0{sig.order}</span>
                     <span>{sig.shortName}</span>
                     <span
-                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${STATUS_CHIP[sig.status]}`}
+                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${STATUS_CHIP[chipStatus]}`}
                     >
-                      {sig.chipLabel}
+                      {chipText}
                     </span>
                   </button>
                 );
@@ -507,9 +574,13 @@ export default function FearGreedApp() {
             {/* Detail Hero */}
             <section className="space-y-2.5">
               <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                {activeSpec.title}
+                {activePublished ? activeSpec.title : (activeSpec.plannedTitle ?? activeSpec.title)}
               </h1>
-              <p className="text-sm font-bold text-sky-300 sm:text-base">{activeSpec.summaryLine}</p>
+              <p className="text-sm font-bold text-sky-300 sm:text-base">
+                {activePublished
+                  ? activeSpec.summaryLine
+                  : (activeSpec.plannedSummaryLine ?? activeSpec.summaryLine)}
+              </p>
               <p className="text-xs leading-relaxed text-slate-400 sm:text-sm">
                 {activeSpec.corePrinciple}
               </p>
@@ -628,8 +699,55 @@ export default function FearGreedApp() {
               </section>
             )}
 
-            {/* Shared Verified Detail Body (VIX & MA200) */}
-            {activeSpec.accounts && activeAccount && (
+            {/* Live Banner for HY Spread */}
+            {activeSpec.id === 'hy_spread' && activePublished && snapshot && (
+              <section
+                className={`rounded-2xl border bg-gradient-to-r p-5 ${hyLightStyle.border} ${hyLightStyle.bg}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <TrafficLightDots state={hyLightState} />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${hyLightStyle.badge}`}>
+                          {hyLightStyle.hyLabel}
+                        </span>
+                        <span className="text-[11px] text-slate-400">기준일: {snapshot.latestDate}</span>
+                      </div>
+                      <div className="mt-1.5 text-sm font-bold text-white">
+                        {snapshot.hySpreadPreview.lightLabel ?? '미국 하이일드 스프레드 모니터링'}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-300">
+                        <span>진입 기준: <strong className="text-rose-300">{activeSpec.entryRule}</strong></span>
+                        <span>원복 기준: <strong className="text-emerald-300">{activeSpec.exitRule}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-white/10 bg-black/30 p-3 text-center sm:min-w-[300px]">
+                    <div>
+                      <div className="text-[10px] text-slate-400">현재 스프레드</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-white">
+                        {snapshot.hySpreadPreview.value !== null
+                          ? `${snapshot.hySpreadPreview.value.toFixed(2)}%`
+                          : '-'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">원복 기준</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-emerald-400">≤ 4.0%</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">진입 기준</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-rose-400">≥ 6.0%</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Shared Verified Detail Body (VIX, MA200, HY Spread) */}
+            {activePublished && activeSpec.accounts && activeAccount && (
               <>
                 <section className="grid gap-4 md:grid-cols-2">
                   {renderVerdictCard(activeSpec.accounts.pension)}
@@ -912,13 +1030,82 @@ export default function FearGreedApp() {
               </section>
             )}
 
-            {/* Detail Body: Planned (hy_spread) */}
-            {activeSpec.status === 'planned' && (
+            {/* HY Spread History Chart */}
+            {activeSpec.id === 'hy_spread' && activePublished && snapshot?.hyHistory && snapshot.hyHistory.length > 0 && (
+              <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+                <div className="mb-4">
+                  <h2 className="text-base font-bold text-white sm:text-lg">
+                    최근 미국 하이일드 스프레드 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    4.0% 이하는 평시 유지·원복, 4.0~6.0%는 대기 구간, 6.0% 이상은 신용 경색 진입 후보 구간임.
+                  </p>
+                </div>
+
+                <div className="h-[260px] w-full sm:h-[300px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={snapshot.hyHistory} margin={{ top: 14, right: 16, left: 4, bottom: 6 }}>
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={(d: string) => d.slice(0, 4)}
+                        minTickGap={42}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      />
+                      <YAxis
+                        domain={[2, 'auto']}
+                        tickFormatter={(v: number) => `${v}%`}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        width={46}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          borderColor: '#334155',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                        }}
+                        labelFormatter={(d: string) => `기준일: ${d}`}
+                        formatter={(v: number) => [`${v.toFixed(2)}%`, '하이일드 스프레드']}
+                      />
+                      <ReferenceLine
+                        y={6}
+                        stroke="#f43f5e"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.6}
+                        label={{ value: '진입 6.0%', position: 'insideTopRight', fill: '#fda4af', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <ReferenceLine
+                        y={4}
+                        stroke="#34d399"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.5}
+                        label={{ value: '원복 4.0%', position: 'insideBottomRight', fill: '#6ee7b7', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="value"
+                        name="하이일드 스프레드"
+                        stroke="#fbbf24"
+                        strokeWidth={2}
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
+
+            {/* Detail Body: Planned or Scheduled */}
+            {(!activePublished || activeSpec.status === 'planned') && (
               <section className="rounded-2xl border border-[#24324d] bg-[#111726] p-6 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="inline-flex items-center gap-2 rounded-full border border-slate-600/60 bg-slate-800/70 px-3 py-1 text-xs font-bold text-slate-200">
                     <Clock className="h-3.5 w-3.5 text-sky-400" />
-                    {activeSpec.badge}
+                    {activeSpec.publishAt ? '1월 4일 오후 12시 공개 예정' : activeSpec.badge}
                   </div>
                   {snapshot && <span className="text-xs text-slate-400">기준일: {snapshot.latestDate}</span>}
                 </div>
@@ -1006,7 +1193,7 @@ export default function FearGreedApp() {
                 {showRoadmap && (
                   <div className="space-y-3 border-t border-[#1e293b] px-5 py-5 text-xs leading-relaxed text-slate-300 sm:text-sm">
                     <p>
-                      <strong className="text-white">검증 원칙 (A03 · A04 · A05 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 적용 추천 처리함.
+                      <strong className="text-white">검증 원칙 (전 편 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 적용 추천 처리함.
                     </p>
                   </div>
                 )}

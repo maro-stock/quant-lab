@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Brain,
   Gauge,
@@ -9,12 +9,20 @@ import {
   ShieldCheck,
   FlaskConical,
 } from 'lucide-react';
+import {
+  FEAR_GREED_SIGNALS,
+  isPreviewQuery,
+  isSignalPublished,
+} from '../data/fearGreedSignals';
 import type { AiPredictionReport } from '../types/aiPrediction';
 import type { FearGreedSnapshot } from '../types/fearGreed';
 
 export default function HubApp() {
   const [aiReport, setAiReport] = useState<AiPredictionReport | null>(null);
   const [signalSnap, setSignalSnap] = useState<FearGreedSnapshot | null>(null);
+  const previewMode = useMemo(() => isPreviewQuery(), []);
+  const hySpec = useMemo(() => FEAR_GREED_SIGNALS.find((s) => s.id === 'hy_spread'), []);
+  const hyPublished = hySpec ? isSignalPublished(hySpec, previewMode) : false;
 
   useEffect(() => {
     fetch(`./data/ai-prediction-report.json?t=${Date.now()}`)
@@ -112,7 +120,7 @@ export default function HubApp() {
 
           {/* Card 2 (Directly below AI Prediction): Fear & Greed Buy Traffic Light */}
           <a
-            href="./fear-greed-signals/"
+            href={previewMode ? './fear-greed-signals/?preview=1' : './fear-greed-signals/'}
             className="group relative flex flex-col justify-between rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#141928] to-[#1c1a16] p-6 transition hover:border-amber-400/60 hover:shadow-xl hover:shadow-amber-500/10 md:col-span-2"
           >
             <div>
@@ -122,10 +130,10 @@ export default function HubApp() {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                    2종 검증 완료 · VIX 1위
+                    {hyPublished ? '3종 검증 완료 · VIX 1위' : '2종 검증 완료 · VIX 1위'}
                   </span>
                   <span className="rounded-full border border-slate-600/60 bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                    하이일드 예정
+                    {hyPublished ? '종합 결합편 예정' : '하이일드 1/4 정오 공개'}
                   </span>
                 </div>
               </div>
@@ -133,8 +141,9 @@ export default function HubApp() {
                 공포탐욕지수 매수 신호등
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-                평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함.
-                VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선은 단독 비추천으로 정리됐고 하이일드 스프레드도 추가할 예정임.
+                {hyPublished
+                  ? '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선·하이일드 스프레드는 단독 비추천으로 정리됨.'
+                  : '평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함. VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선은 단독 비추천으로 정리됐고 하이일드 스프레드도 1월 4일 정오 공개 예정임.'}
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/25 p-4 sm:grid-cols-4">
