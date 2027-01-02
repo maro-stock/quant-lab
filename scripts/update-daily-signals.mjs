@@ -197,7 +197,7 @@ async function main() {
         maLightLabel = '과매도 · 저가 매수 (-10% 이하)';
       } else if (gapPct < 0) {
         maLight = 'watch';
-        maLightLabel = '휩소 구간 · 대기 (0% ~ -10%)';
+        maLightLabel = '0~-10% 대기 구간';
       }
       ma200Preview = {
         qqqClose: Number(last.toFixed(2)),

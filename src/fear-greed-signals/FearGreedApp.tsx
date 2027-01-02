@@ -76,14 +76,14 @@ const LIGHT_STYLE: Record<
     bg: 'from-amber-500/10 to-[#111726]',
     badge: 'bg-amber-500/20 text-amber-200',
     vixLabel: '노란불 · 경계 관찰',
-    ma200Label: '주황불 · 휩소 대기',
+    ma200Label: '주황불 · 0~-10% 대기',
   },
   caution: {
     border: 'border-amber-500/30',
     bg: 'from-amber-500/10 to-[#111726]',
     badge: 'bg-amber-500/15 text-amber-200',
     vixLabel: '노란불 · 원복 대기/관망',
-    ma200Label: '주황불 · 휩소 대기',
+    ma200Label: '주황불 · 0~-10% 대기',
   },
   normal_restore: {
     border: 'border-emerald-500/35',
@@ -852,7 +852,7 @@ export default function FearGreedApp() {
                     최근 나스닥100(QQQ) 200일선 이격도 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    0% 위는 평시 유지·원복, 0%~-10%는 휩소 대기 구간, -10% 이하는 과매도 진입 후보 구간임.
+                    0% 위는 평시 유지·원복, 0~-10%는 관망(대기) 구간, -10% 이하는 과매도 진입 후보 구간임.
                   </p>
                 </div>
 
