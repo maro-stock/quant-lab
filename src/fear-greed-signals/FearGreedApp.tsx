@@ -369,7 +369,7 @@ export default function FearGreedApp() {
                 </div>
               </div>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
                   pension
                     ? VERDICT_BADGE_STYLE[pension.verdictStatus]
                     : 'border-slate-700/60 bg-slate-800/70 text-slate-400'
