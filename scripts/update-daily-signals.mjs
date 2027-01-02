@@ -172,26 +172,63 @@ async function main() {
     }
   }
 
-  // 2. Soft-refresh QQQ MA200 preview & HY Spread preview (never fail daily VIX job)
+  // 2. Soft-refresh QQQ MA200 preview + 2020~present MA200 gap history
   let ma200Preview = prev?.ma200Preview ?? {
     qqqClose: 0,
     qqqMa200: 0,
     gapPct: 0,
     isAboveMa200: true,
+    light: 'normal_restore',
+    lightLabel: '평시 유지 · 원복 구간',
   };
+  let ma200History = prev?.ma200History ?? [];
   try {
-    const qqqRows = await fetchYahooRecentCloses('QQQ', '1y');
+    const qqqRows = await fetchYahooRecentCloses('QQQ', '10y');
     if (qqqRows.length >= 200) {
       const last = qqqRows[qqqRows.length - 1].close;
       let sum = 0;
       for (let i = qqqRows.length - 200; i < qqqRows.length; i++) sum += qqqRows[i].close;
       const ma200 = sum / 200;
+      const gapPct = Number(((last / ma200 - 1) * 100).toFixed(2));
+      let maLight = 'normal_restore';
+      let maLightLabel = '평시 유지 · 원복 (0% 이상)';
+      if (gapPct <= -10) {
+        maLight = 'buy_trigger';
+        maLightLabel = '과매도 · 저가 매수 (-10% 이하)';
+      } else if (gapPct < 0) {
+        maLight = 'watch';
+        maLightLabel = '휩소 구간 · 대기 (0% ~ -10%)';
+      }
       ma200Preview = {
         qqqClose: Number(last.toFixed(2)),
         qqqMa200: Number(ma200.toFixed(2)),
-        gapPct: Number(((last / ma200 - 1) * 100).toFixed(2)),
-        isAboveMa200: last > ma200,
+        gapPct,
+        isAboveMa200: last >= ma200,
+        light: maLight,
+        lightLabel: maLightLabel,
       };
+
+      // Build 2020~present weekly-sampled MA200 gap history
+      const hist = [];
+      let rolling = 0;
+      let lastKeptMa = -1;
+      for (let i = 0; i < qqqRows.length; i++) {
+        rolling += qqqRows[i].close;
+        if (i >= 200) rolling -= qqqRows[i - 200].close;
+        if (i < 199) continue;
+        const dt = qqqRows[i].date;
+        if (dt < '2020-01-01') continue;
+        const ma = rolling / 200;
+        const gp = Number(((qqqRows[i].close / ma - 1) * 100).toFixed(2));
+        const isReg = i % 5 === 0;
+        const isLast = i === qqqRows.length - 1;
+        const isDeepTrough = gp <= -10 && i > 0 && i < qqqRows.length - 1 && qqqRows[i].close <= qqqRows[i - 1].close && qqqRows[i].close <= qqqRows[i + 1].close;
+        if ((isReg || isLast || isDeepTrough) && i !== lastKeptMa) {
+          hist.push({ date: dt, gapPct: gp });
+          lastKeptMa = i;
+        }
+      }
+      if (hist.length > 0) ma200History = hist;
     }
   } catch (err) {
     console.warn('[Warn] QQQ MA200 soft-refresh skipped:', err.message);
@@ -224,6 +261,7 @@ async function main() {
     ma200Preview,
     hySpreadPreview,
     vixHistory,
+    ma200History,
   };
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });

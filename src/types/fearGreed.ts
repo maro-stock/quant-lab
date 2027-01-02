@@ -6,7 +6,7 @@ export interface ThresholdRow {
   shortLabel: string;
   finalMan: number;
   mddPct: number;
-  kind: 'base' | 'control' | 'candidate' | 'selected' | 'warning';
+  kind: 'base' | 'control' | 'candidate' | 'selected' | 'warning' | 'benchmark';
   note?: string;
 }
 
@@ -15,6 +15,8 @@ export interface AccountSignalResult {
   accountLabel: string;
   horizonLabel: string;
   verdictBadge: string;
+  overviewBadge: string;
+  overviewSub: string;
   verdictStatus: 'adopted' | 'conditional' | 'rejected';
   basePortfolio: string;
   actionRule: string;
@@ -41,6 +43,7 @@ export interface IndicatorSignalSpec {
   shortName: string;
   title: string;
   badge: string;
+  chipLabel: string;
   status: SignalStatus;
   summaryLine: string;
   entryRule: string;
@@ -61,6 +64,13 @@ export interface VixHistoryPoint {
   vix3m: number | null;
 }
 
+export interface Ma200HistoryPoint {
+  date: string;
+  gapPct: number;
+}
+
+export type TrafficLightState = 'buy_trigger' | 'watch' | 'caution' | 'normal_restore';
+
 export interface FearGreedSnapshot {
   generatedAt: string;
   latestDate: string;
@@ -69,7 +79,7 @@ export interface FearGreedSnapshot {
     vix3m: number | null;
     ratio: number | null;
     isInverted: boolean;
-    light: 'buy_trigger' | 'watch' | 'caution' | 'normal_restore';
+    light: TrafficLightState;
     lightLabel: string;
     entryThreshold: number;
     exitVixThreshold: number;
@@ -82,9 +92,12 @@ export interface FearGreedSnapshot {
     qqqMa200: number;
     gapPct: number;
     isAboveMa200: boolean;
+    light?: TrafficLightState;
+    lightLabel?: string;
   };
   hySpreadPreview: {
     value: number | null;
   };
   vixHistory: VixHistoryPoint[];
+  ma200History?: Ma200HistoryPoint[];
 }

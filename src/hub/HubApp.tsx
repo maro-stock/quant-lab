@@ -122,10 +122,10 @@ export default function HubApp() {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                    NEW · 신호등 1호 VIX
+                    2종 검증 완료 · VIX 1위
                   </span>
                   <span className="rounded-full border border-slate-600/60 bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                    200일선 · 하이일드 예정
+                    하이일드 예정
                   </span>
                 </div>
               </div>
@@ -134,7 +134,7 @@ export default function HubApp() {
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
                 평소 리밸런싱 룰은 유지하고, 극단적 공포가 터졌을 때만 예외 매수 후 원복하는 신호등을 지표별로 검증함.
-                1호 타자 VIX ≥ 35 (금 유지) 검증 결과를 먼저 공개했고, 다른 지표도 순차 추가할 예정임.
+                VIX ≥ 35는 적용 추천(연금저축), 나스닥 200일선은 단독 비추천으로 정리됐고 하이일드 스프레드도 추가할 예정임.
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/25 p-4 sm:grid-cols-4">

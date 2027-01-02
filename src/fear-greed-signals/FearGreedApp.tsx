@@ -30,6 +30,7 @@ import type {
   FearGreedSnapshot,
   IndicatorSignalSpec,
   ThresholdRow,
+  TrafficLightState,
 } from '../types/fearGreed';
 
 type SignalId = IndicatorSignalSpec['id'];
@@ -60,36 +61,36 @@ function parseHashId(): SignalId | null {
 }
 
 const LIGHT_STYLE: Record<
-  FearGreedSnapshot['vix']['light'],
-  { dot: string; border: string; bg: string; badge: string; label: string }
+  TrafficLightState,
+  { border: string; bg: string; badge: string; vixLabel: string; ma200Label: string }
 > = {
   buy_trigger: {
-    dot: 'bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.8)]',
     border: 'border-rose-500/50',
     bg: 'from-rose-500/15 to-[#111726]',
     badge: 'bg-rose-500/20 text-rose-200',
-    label: '빨간불 · 예외 매수 발동',
+    vixLabel: '빨간불 · 예외 매수 발동',
+    ma200Label: '빨간불 · 과매도 (-10%↓)',
   },
   watch: {
-    dot: 'bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.7)]',
     border: 'border-amber-500/40',
     bg: 'from-amber-500/10 to-[#111726]',
     badge: 'bg-amber-500/20 text-amber-200',
-    label: '노란불 · 경계 관찰',
+    vixLabel: '노란불 · 경계 관찰',
+    ma200Label: '주황불 · 휩소 대기',
   },
   caution: {
-    dot: 'bg-amber-300',
     border: 'border-amber-500/30',
     bg: 'from-amber-500/10 to-[#111726]',
     badge: 'bg-amber-500/15 text-amber-200',
-    label: '노란불 · 원복 대기/관망',
+    vixLabel: '노란불 · 원복 대기/관망',
+    ma200Label: '주황불 · 휩소 대기',
   },
   normal_restore: {
-    dot: 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]',
     border: 'border-emerald-500/35',
     bg: 'from-emerald-500/10 to-[#111726]',
     badge: 'bg-emerald-500/20 text-emerald-200',
-    label: '초록불 · 평시 안정',
+    vixLabel: '초록불 · 평시 안정',
+    ma200Label: '초록불 · 평시 유지',
   },
 };
 
@@ -99,6 +100,7 @@ const BAR_COLOR: Record<ThresholdRow['kind'], string> = {
   candidate: '#6366f1',
   warning: '#f59e0b',
   selected: '#38bdf8',
+  benchmark: '#10b981',
 };
 
 const STATUS_CHIP: Record<IndicatorSignalSpec['status'], string> = {
@@ -108,11 +110,13 @@ const STATUS_CHIP: Record<IndicatorSignalSpec['status'], string> = {
   planned: 'bg-slate-700/50 text-slate-300 border-slate-600/50',
 };
 
-function TrafficLightDots({
-  state,
-}: {
-  state: 'buy_trigger' | 'watch' | 'caution' | 'normal_restore' | 'planned';
-}) {
+const VERDICT_BADGE_STYLE: Record<AccountSignalResult['verdictStatus'], string> = {
+  adopted: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30',
+  conditional: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+  rejected: 'text-rose-300 bg-rose-500/15 border-rose-500/30',
+};
+
+function TrafficLightDots({ state }: { state: TrafficLightState | 'planned' }) {
   return (
     <div className="flex flex-col items-center gap-1 rounded-full border border-white/10 bg-black/40 p-1.5">
       <span
@@ -168,6 +172,7 @@ export default function FearGreedApp() {
 
   const openSignal = (id: SignalId) => {
     setSelectedId(id);
+    setAccountTab('pension');
     setShowConcept(false);
     setShowRoadmap(false);
     window.history.replaceState(null, '', `#${id}`);
@@ -189,28 +194,42 @@ export default function FearGreedApp() {
     ? activeSpec.accounts[accountTab]
     : null;
 
-  const lightInfo = snapshot ? LIGHT_STYLE[snapshot.vix.light] : LIGHT_STYLE.normal_restore;
+  const vixLightState: TrafficLightState = snapshot?.vix.light ?? 'normal_restore';
+  const vixLightStyle = LIGHT_STYLE[vixLightState];
+
+  const ma200LightState: TrafficLightState = useMemo(() => {
+    if (!snapshot) return 'normal_restore';
+    if (snapshot.ma200Preview.light) return snapshot.ma200Preview.light;
+    if (snapshot.ma200Preview.gapPct <= -10) return 'buy_trigger';
+    if (snapshot.ma200Preview.gapPct < 0) return 'watch';
+    return 'normal_restore';
+  }, [snapshot]);
+  const ma200LightStyle = LIGHT_STYLE[ma200LightState];
 
   const renderVerdictCard = (acc: AccountSignalResult) => {
-    const isAdopted = acc.verdictStatus === 'adopted';
-    const accentColor = isAdopted ? '#34d399' : '#fbbf24';
+    const accentColor =
+      acc.verdictStatus === 'adopted'
+        ? '#34d399'
+        : acc.verdictStatus === 'conditional'
+          ? '#fbbf24'
+          : '#fb7185';
+    const borderCls =
+      acc.verdictStatus === 'adopted'
+        ? 'border-emerald-500/40'
+        : acc.verdictStatus === 'conditional'
+          ? 'border-amber-500/35'
+          : 'border-rose-500/35';
 
     return (
       <div
         key={acc.id}
-        className={`flex flex-col rounded-2xl border bg-[#111726] p-6 ${
-          isAdopted ? 'border-emerald-500/40' : 'border-amber-500/35'
-        }`}
+        className={`flex flex-col rounded-2xl border bg-[#111726] p-6 ${borderCls}`}
         style={{ borderTopColor: accentColor, borderTopWidth: '3px' }}
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="whitespace-nowrap text-lg font-bold text-white">{acc.accountLabel}</h3>
           <span
-            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              isAdopted
-                ? 'bg-emerald-500/15 text-emerald-300'
-                : 'bg-amber-500/15 text-amber-300'
-            }`}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${VERDICT_BADGE_STYLE[acc.verdictStatus]}`}
           >
             {acc.verdictBadge}
           </span>
@@ -230,8 +249,9 @@ export default function FearGreedApp() {
                 {fmtMan(acc.selectedFinalMan)}
               </span>
               <span className="text-slate-500">·</span>
-              <span className="text-[11px] font-semibold text-emerald-300">
-                기본 +{fmtMan(acc.deltaVsBaseMan)}
+              <span className="text-[11px] font-semibold text-slate-300">
+                기본 {acc.deltaVsBaseMan >= 0 ? '+' : ''}
+                {fmtMan(acc.deltaVsBaseMan)}
               </span>
             </div>
           </div>
@@ -253,7 +273,7 @@ export default function FearGreedApp() {
             <span className="shrink-0 text-slate-400">단순 비중 고정 대비</span>
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-sm font-extrabold text-slate-100">
-                +{fmtMan(acc.deltaVsControlMan)}
+                {acc.deltaVsControlMan > 0 ? `+${fmtMan(acc.deltaVsControlMan)}` : '차이 없음 (0원)'}
               </span>
               <span className="text-slate-500">·</span>
               <span className="text-[11px] font-semibold text-slate-400">타이밍 효과</span>
@@ -267,63 +287,59 @@ export default function FearGreedApp() {
   // ---------- Overview Card (Simple 3-second Traffic Light + Account Verdict) ----------
   const renderOverviewCard = (sig: IndicatorSignalSpec) => {
     const isVix = sig.id === 'vix';
-    const lightState = isVix ? (snapshot?.vix.light ?? 'normal_restore') : 'planned';
+    const isMa200 = sig.id === 'ma200';
+    const isVerified = Boolean(sig.accounts);
+
+    const lightState: TrafficLightState | 'planned' = isVix
+      ? vixLightState
+      : isMa200
+        ? ma200LightState
+        : 'planned';
+
+    const statusBadgeText = isVix
+      ? vixLightStyle.vixLabel
+      : isMa200
+        ? ma200LightStyle.ma200Label
+        : '검증 예정';
+
+    const statusBadgeCls = isVix
+      ? vixLightStyle.badge
+      : isMa200
+        ? ma200LightStyle.badge
+        : 'bg-slate-700/60 text-slate-300';
 
     const currentReading = isVix
       ? snapshot
         ? `현재 VIX ${snapshot.vix.value.toFixed(1)} · VIX3M ${snapshot.vix.vix3m?.toFixed(1) ?? '-'}`
         : '기준: VIX ≥ 35 진입'
-      : sig.id === 'ma200'
+      : isMa200
         ? snapshot
-          ? `참고: QQQ $${snapshot.ma200Preview.qqqClose.toFixed(1)} (200일선 ${snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}${snapshot.ma200Preview.gapPct.toFixed(1)}%)`
-          : '나스닥 200일 이동평균선'
+          ? `현재 QQQ $${snapshot.ma200Preview.qqqClose.toFixed(1)} · 이격도 ${snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}${snapshot.ma200Preview.gapPct.toFixed(1)}%`
+          : '기준: 200일선 -10% 이하'
         : snapshot && snapshot.hySpreadPreview.value !== null
           ? `참고: 현재 스프레드 ${snapshot.hySpreadPreview.value.toFixed(2)}%`
           : '미국 하이일드 신용 스프레드';
 
-    const statusBadgeText = isVix ? lightInfo.label : '검증 예정';
-    const statusBadgeCls = isVix
-      ? lightInfo.badge
-      : 'bg-slate-700/60 text-slate-300';
+    const pension = sig.accounts?.pension;
+    const isa = sig.accounts?.isa;
 
-    const pensionVerdict = sig.accounts?.pension
-      ? {
-          text: '적용 추천',
-          sub: '금 10% 유지 · 미국배당→나스닥',
-          cls: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30',
-        }
-      : {
-          text: '검증 예정',
-          sub: '백테스트 후 판정',
-          cls: 'text-slate-400 bg-slate-800/70 border-slate-700/60',
-        };
-
-    const isaVerdict = sig.accounts?.isa
-      ? {
-          text: '효과 미미',
-          sub: '3년차 금지 · 기본 유지도 충분',
-          cls: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
-        }
-      : {
-          text: '검증 예정',
-          sub: '백테스트 후 판정',
-          cls: 'text-slate-400 bg-slate-800/70 border-slate-700/60',
-        };
+    const cardBorder =
+      sig.status === 'adopted'
+        ? 'border-emerald-500/35 bg-gradient-to-b from-[#131b2c] to-[#111726] hover:border-emerald-400/60 hover:shadow-lg hover:shadow-emerald-500/10'
+        : sig.status === 'rejected'
+          ? 'border-rose-500/30 bg-[#111726] hover:border-rose-400/55'
+          : 'border-[#1f2a40] bg-[#111726] hover:border-sky-500/40';
 
     return (
       <button
         key={sig.id}
         type="button"
         onClick={() => openSignal(sig.id)}
-        className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition hover:-translate-y-0.5 ${
-          isVix
-            ? 'border-emerald-500/35 bg-gradient-to-b from-[#131b2c] to-[#111726] hover:border-emerald-400/60 hover:shadow-lg hover:shadow-emerald-500/10'
-            : 'border-[#1f2a40] bg-[#111726] hover:border-sky-500/40'
-        }`}
+        className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition hover:-translate-y-0.5 ${cardBorder}`}
       >
         <div>
-          {/* Top row: Traffic light + Name + Status */}
-          <div className="flex items-start justify-between gap-3">
+          {/* Top row: Traffic light + Name + Live Status */}
+          <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-3">
               <TrafficLightDots state={lightState} />
               <div>
@@ -348,24 +364,36 @@ export default function FearGreedApp() {
             <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3 py-2.5">
               <div>
                 <div className="text-xs font-bold text-slate-200">연금저축 (20년)</div>
-                <div className="text-[10px] text-slate-400">{pensionVerdict.sub}</div>
+                <div className="text-[10px] text-slate-400">
+                  {pension ? pension.overviewSub : '백테스트 후 판정'}
+                </div>
               </div>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pensionVerdict.cls}`}
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  pension
+                    ? VERDICT_BADGE_STYLE[pension.verdictStatus]
+                    : 'border-slate-700/60 bg-slate-800/70 text-slate-400'
+                }`}
               >
-                {pensionVerdict.text}
+                {pension ? pension.overviewBadge : '검증 예정'}
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0b101d] px-3 py-2.5">
               <div>
                 <div className="text-xs font-bold text-slate-200">중개형 ISA (3년)</div>
-                <div className="text-[10px] text-slate-400">{isaVerdict.sub}</div>
+                <div className="text-[10px] text-slate-400">
+                  {isa ? isa.overviewSub : '백테스트 후 판정'}
+                </div>
               </div>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${isaVerdict.cls}`}
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  isa
+                    ? VERDICT_BADGE_STYLE[isa.verdictStatus]
+                    : 'border-slate-700/60 bg-slate-800/70 text-slate-400'
+                }`}
               >
-                {isaVerdict.text}
+                {isa ? isa.overviewBadge : '검증 예정'}
               </span>
             </div>
           </div>
@@ -374,10 +402,14 @@ export default function FearGreedApp() {
         {/* Footer CTA */}
         <div
           className={`mt-5 flex items-center justify-between border-t border-[#1e293b] pt-3 text-xs font-bold ${
-            isVix ? 'text-emerald-300' : 'text-slate-400 group-hover:text-sky-300'
+            sig.status === 'adopted'
+              ? 'text-emerald-300'
+              : isVerified
+                ? 'text-slate-300 group-hover:text-sky-300'
+                : 'text-slate-400 group-hover:text-sky-300'
           }`}
         >
-          <span>{isVix ? '상세 백테스트 결과 보기' : '검증 계획 보기'}</span>
+          <span>{isVerified ? '상세 백테스트 결과 보기' : '검증 계획 보기'}</span>
           <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
         </div>
       </button>
@@ -432,14 +464,12 @@ export default function FearGreedApp() {
               </p>
             </section>
 
-            {/* 3 Simple Traffic-Light Cards */}
             <section className="grid gap-5 md:grid-cols-3">
               {FEAR_GREED_SIGNALS.map(renderOverviewCard)}
             </section>
 
-            {/* Minimal Footer Rule Note */}
             <footer className="rounded-2xl border border-[#1f2a40] bg-[#0f1523] p-4 text-xs leading-relaxed text-slate-400">
-              <span className="font-bold text-slate-200">공통 검증 원칙:</span> t일 종가 신호 → t+1일 체결 · 원화(KRW) 환노출 · 배당세 15% · 거래비용 반영 · 단순 비중 고정 대조군과 비교해 진짜 타이밍 효과가 있는 지표만 합격 처리함.
+              <span className="font-bold text-slate-200">공통 검증 원칙:</span> t일 종가 신호 → t+1일 체결 · 원화(KRW) 환노출 · 배당세 15% · 거래비용 반영 · 단순 비중 고정 대조군과 비교해 진짜 타이밍 효과가 있는 지표만 적용 추천 처리함.
             </footer>
           </>
         )}
@@ -467,7 +497,7 @@ export default function FearGreedApp() {
                     <span
                       className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${STATUS_CHIP[sig.status]}`}
                     >
-                      {sig.status === 'adopted' ? '적용 추천' : '예정'}
+                      {sig.chipLabel}
                     </span>
                   </button>
                 );
@@ -485,81 +515,128 @@ export default function FearGreedApp() {
               </p>
             </section>
 
-            {/* Detail Body: VIX (Adopted) */}
-            {activeSpec.id === 'vix' && activeSpec.accounts && activeAccount && (
-              <>
-                {/* Live Traffic Light Banner */}
-                {snapshot && (
-                  <section
-                    className={`rounded-2xl border bg-gradient-to-r p-5 ${lightInfo.border} ${lightInfo.bg}`}
-                  >
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-start gap-3.5">
-                        <TrafficLightDots state={snapshot.vix.light} />
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${lightInfo.badge}`}
-                            >
-                              {lightInfo.label}
-                            </span>
-                            <span className="text-[11px] text-slate-400">
-                              기준일: {snapshot.latestDate}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 text-sm font-bold text-white">
-                            {snapshot.vix.lightLabel}
-                          </div>
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-300">
-                            <span>
-                              진입 규칙: <strong className="text-rose-300">{activeSpec.entryRule}</strong>
-                            </span>
-                            <span>
-                              원복 규칙: <strong className="text-emerald-300">{activeSpec.exitRule}</strong>
-                            </span>
-                          </div>
-                        </div>
+            {/* Live Banner for VIX */}
+            {activeSpec.id === 'vix' && snapshot && (
+              <section
+                className={`rounded-2xl border bg-gradient-to-r p-5 ${vixLightStyle.border} ${vixLightStyle.bg}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <TrafficLightDots state={vixLightState} />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${vixLightStyle.badge}`}>
+                          {vixLightStyle.vixLabel}
+                        </span>
+                        <span className="text-[11px] text-slate-400">기준일: {snapshot.latestDate}</span>
                       </div>
-
-                      <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-white/10 bg-black/30 p-3 text-center sm:min-w-[290px]">
-                        <div>
-                          <div className="text-[10px] text-slate-400">현재 VIX</div>
-                          <div className="mt-0.5 text-lg font-extrabold text-white">
-                            {snapshot.vix.value.toFixed(2)}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-slate-400">VIX3M (3개월)</div>
-                          <div className="mt-0.5 text-lg font-extrabold text-slate-200">
-                            {snapshot.vix.vix3m !== null ? snapshot.vix.vix3m.toFixed(2) : '-'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-slate-400">VIX / VIX3M</div>
-                          <div
-                            className={`mt-0.5 text-lg font-extrabold ${
-                              snapshot.vix.isInverted
-                                ? 'text-rose-400'
-                                : snapshot.vix.ratio !== null && snapshot.vix.ratio <= 0.9
-                                  ? 'text-emerald-400'
-                                  : 'text-amber-300'
-                            }`}
-                          >
-                            {snapshot.vix.ratio !== null ? snapshot.vix.ratio.toFixed(2) : '-'}
-                          </div>
-                        </div>
+                      <div className="mt-1.5 text-sm font-bold text-white">{snapshot.vix.lightLabel}</div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-300">
+                        <span>진입 규칙: <strong className="text-rose-300">{activeSpec.entryRule}</strong></span>
+                        <span>원복 규칙: <strong className="text-emerald-300">{activeSpec.exitRule}</strong></span>
                       </div>
                     </div>
-                  </section>
-                )}
+                  </div>
 
-                {/* 2-Account Verdict Cards */}
+                  <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-white/10 bg-black/30 p-3 text-center sm:min-w-[290px]">
+                    <div>
+                      <div className="text-[10px] text-slate-400">현재 VIX</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-white">
+                        {snapshot.vix.value.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">VIX3M (3개월)</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-slate-200">
+                        {snapshot.vix.vix3m !== null ? snapshot.vix.vix3m.toFixed(2) : '-'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">VIX / VIX3M</div>
+                      <div
+                        className={`mt-0.5 text-lg font-extrabold ${
+                          snapshot.vix.isInverted
+                            ? 'text-rose-400'
+                            : snapshot.vix.ratio !== null && snapshot.vix.ratio <= 0.9
+                              ? 'text-emerald-400'
+                              : 'text-amber-300'
+                        }`}
+                      >
+                        {snapshot.vix.ratio !== null ? snapshot.vix.ratio.toFixed(2) : '-'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Live Banner for MA200 */}
+            {activeSpec.id === 'ma200' && snapshot && (
+              <section
+                className={`rounded-2xl border bg-gradient-to-r p-5 ${ma200LightStyle.border} ${ma200LightStyle.bg}`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3.5">
+                    <TrafficLightDots state={ma200LightState} />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${ma200LightStyle.badge}`}>
+                          {ma200LightStyle.ma200Label}
+                        </span>
+                        <span className="text-[11px] text-slate-400">기준일: {snapshot.latestDate}</span>
+                      </div>
+                      <div className="mt-1.5 text-sm font-bold text-white">
+                        {snapshot.ma200Preview.lightLabel ?? '200일선 이격도 모니터링'}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-300">
+                        <span>진입 기준: <strong className="text-rose-300">{activeSpec.entryRule}</strong></span>
+                        <span>원복 기준: <strong className="text-emerald-300">{activeSpec.exitRule}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-white/10 bg-black/30 p-3 text-center sm:min-w-[300px]">
+                    <div>
+                      <div className="text-[10px] text-slate-400">현재 QQQ</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-white">
+                        ${snapshot.ma200Preview.qqqClose.toFixed(1)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">200일 평균선</div>
+                      <div className="mt-0.5 text-lg font-extrabold text-slate-200">
+                        ${snapshot.ma200Preview.qqqMa200.toFixed(1)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">200일선 이격도</div>
+                      <div
+                        className={`mt-0.5 text-lg font-extrabold ${
+                          snapshot.ma200Preview.gapPct <= -10
+                            ? 'text-rose-400'
+                            : snapshot.ma200Preview.gapPct < 0
+                              ? 'text-amber-300'
+                              : 'text-emerald-400'
+                        }`}
+                      >
+                        {snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}
+                        {snapshot.ma200Preview.gapPct.toFixed(2)}%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Shared Verified Detail Body (VIX & MA200) */}
+            {activeSpec.accounts && activeAccount && (
+              <>
                 <section className="grid gap-4 md:grid-cols-2">
                   {renderVerdictCard(activeSpec.accounts.pension)}
                   {renderVerdictCard(activeSpec.accounts.isa)}
                 </section>
 
-                {/* Threshold Sweep Comparison Chart */}
+                {/* Threshold Sweep Comparison BarChart */}
                 <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
                   <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -608,7 +685,7 @@ export default function FearGreedApp() {
                         <XAxis
                           dataKey="shortLabel"
                           stroke="#64748b"
-                          tick={{ fill: '#cbd5e1', fontSize: 12, fontWeight: 700 }}
+                          tick={{ fill: '#cbd5e1', fontSize: 11.5, fontWeight: 700 }}
                         />
                         <YAxis
                           domain={activeAccount.yDomain}
@@ -644,16 +721,22 @@ export default function FearGreedApp() {
                     </ResponsiveContainer>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+                  <div
+                    className={`mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 ${
+                      activeAccount.rows.length >= 7 ? 'md:grid-cols-7' : 'md:grid-cols-6'
+                    }`}
+                  >
                     {activeAccount.rows.map((row) => (
                       <div
                         key={row.key}
-                        className={`rounded-lg border px-2.5 py-2 text-center text-[11px] ${
+                        className={`rounded-lg border px-2 py-2 text-center text-[11px] ${
                           row.kind === 'selected'
                             ? 'border-sky-400/60 bg-sky-500/10'
-                            : row.kind === 'warning'
-                              ? 'border-amber-500/40 bg-amber-500/5'
-                              : 'border-[#1f2a40] bg-[#0b101d]'
+                            : row.kind === 'benchmark'
+                              ? 'border-emerald-400/60 bg-emerald-500/10'
+                              : row.kind === 'warning'
+                                ? 'border-amber-500/40 bg-amber-500/5'
+                                : 'border-[#1f2a40] bg-[#0b101d]'
                         }`}
                       >
                         <div className="font-bold text-slate-200">{row.shortLabel}</div>
@@ -665,16 +748,12 @@ export default function FearGreedApp() {
                                 ? 'text-amber-300'
                                 : row.kind === 'selected'
                                   ? 'text-sky-300'
-                                  : 'text-slate-500'
+                                  : row.kind === 'benchmark'
+                                    ? 'text-emerald-300'
+                                    : 'text-slate-500'
                             }`}
                           >
-                            {row.kind === 'warning'
-                              ? '최악 낙폭 주의'
-                              : row.kind === 'selected'
-                                ? '추천 1등'
-                                : row.kind === 'control'
-                                  ? '대조군'
-                                  : '대안'}
+                            {row.note}
                           </div>
                         )}
                       </div>
@@ -692,117 +771,148 @@ export default function FearGreedApp() {
                     </p>
                   </div>
                 </section>
-
-                {/* VIX / VIX3M History Chart */}
-                {snapshot && snapshot.vixHistory.length > 0 && (
-                  <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
-                    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                      <div>
-                        <h2 className="text-base font-bold text-white sm:text-lg">
-                          최근 VIX · VIX3M 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
-                        </h2>
-                        <p className="mt-1 text-xs text-slate-400">
-                          2008~{snapshot.latestDate.slice(0, 4)}년 VIX ≥ 35 발동 {snapshot.vix.episodesSince2008}회는{' '}
-                          {snapshot.vix.allInvertedSince2008
-                            ? '전부 VIX > VIX3M 역전 상태였음.'
-                            : '대부분 역전 상태였음.'}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-300">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
-                          VIX (30일)
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
-                          VIX3M (3개월)
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="h-[260px] w-full sm:h-[300px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={snapshot.vixHistory}
-                          margin={{ top: 14, right: 16, left: 0, bottom: 6 }}
-                        >
-                          <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-                          <XAxis
-                            dataKey="date"
-                            tickFormatter={(d: string) => d.slice(0, 4)}
-                            minTickGap={42}
-                            stroke="#64748b"
-                            tick={{ fill: '#94a3b8', fontSize: 12 }}
-                          />
-                          <YAxis
-                            domain={[10, 'auto']}
-                            stroke="#64748b"
-                            tick={{ fill: '#94a3b8', fontSize: 11 }}
-                            width={42}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: '#0f172a',
-                              borderColor: '#334155',
-                              borderRadius: '12px',
-                              fontSize: '12px',
-                            }}
-                            labelFormatter={(d: string) => `기준일: ${d}`}
-                          />
-                          <ReferenceLine
-                            y={35}
-                            stroke="#f43f5e"
-                            strokeDasharray="5 4"
-                            strokeWidth={1.6}
-                            label={{
-                              value: '진입 35',
-                              position: 'insideTopRight',
-                              fill: '#fda4af',
-                              fontSize: 11,
-                              fontWeight: 700,
-                            }}
-                          />
-                          <ReferenceLine
-                            y={20}
-                            stroke="#34d399"
-                            strokeDasharray="5 4"
-                            strokeWidth={1.4}
-                            label={{
-                              value: '원복 20',
-                              position: 'insideBottomRight',
-                              fill: '#6ee7b7',
-                              fontSize: 11,
-                              fontWeight: 700,
-                            }}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="vix"
-                            name="VIX (30일)"
-                            stroke="#fb7185"
-                            strokeWidth={2}
-                            dot={false}
-                            isAnimationActive={false}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey="vix3m"
-                            name="VIX3M (3개월)"
-                            stroke="#38bdf8"
-                            strokeWidth={1.8}
-                            strokeDasharray="4 3"
-                            dot={false}
-                            isAnimationActive={false}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </section>
-                )}
               </>
             )}
 
-            {/* Detail Body: Planned (ma200 / hy_spread) */}
+            {/* VIX History Chart */}
+            {activeSpec.id === 'vix' && snapshot && snapshot.vixHistory.length > 0 && (
+              <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-white sm:text-lg">
+                      최근 VIX · VIX3M 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      2008~{snapshot.latestDate.slice(0, 4)}년 VIX ≥ 35 발동 {snapshot.vix.episodesSince2008}회는{' '}
+                      {snapshot.vix.allInvertedSince2008
+                        ? '전부 VIX > VIX3M 역전 상태였음.'
+                        : '대부분 역전 상태였음.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                      VIX (30일)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                      VIX3M (3개월)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="h-[260px] w-full sm:h-[300px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={snapshot.vixHistory} margin={{ top: 14, right: 16, left: 0, bottom: 6 }}>
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={(d: string) => d.slice(0, 4)}
+                        minTickGap={42}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      />
+                      <YAxis domain={[10, 'auto']} stroke="#64748b" tick={{ fill: '#94a3b8', fontSize: 11 }} width={42} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          borderColor: '#334155',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                        }}
+                        labelFormatter={(d: string) => `기준일: ${d}`}
+                      />
+                      <ReferenceLine
+                        y={35}
+                        stroke="#f43f5e"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.6}
+                        label={{ value: '진입 35', position: 'insideTopRight', fill: '#fda4af', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <ReferenceLine
+                        y={20}
+                        stroke="#34d399"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.4}
+                        label={{ value: '원복 20', position: 'insideBottomRight', fill: '#6ee7b7', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <Line type="monotone" dataKey="vix" name="VIX (30일)" stroke="#fb7185" strokeWidth={2} dot={false} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="vix3m" name="VIX3M (3개월)" stroke="#38bdf8" strokeWidth={1.8} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
+
+            {/* MA200 Gap History Chart */}
+            {activeSpec.id === 'ma200' && snapshot?.ma200History && snapshot.ma200History.length > 0 && (
+              <section className="rounded-2xl border border-[#1f2a40] bg-[#111726] p-5 sm:p-6">
+                <div className="mb-4">
+                  <h2 className="text-base font-bold text-white sm:text-lg">
+                    최근 나스닥100(QQQ) 200일선 이격도 흐름 (2020~{snapshot.latestDate.slice(0, 4)})
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    0% 위는 평시 유지·원복, 0%~-10%는 휩소 대기 구간, -10% 이하는 과매도 진입 후보 구간임.
+                  </p>
+                </div>
+
+                <div className="h-[260px] w-full sm:h-[300px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={snapshot.ma200History} margin={{ top: 14, right: 16, left: 4, bottom: 6 }}>
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={(d: string) => d.slice(0, 4)}
+                        minTickGap={42}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      />
+                      <YAxis
+                        tickFormatter={(v: number) => `${v}%`}
+                        stroke="#64748b"
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        width={46}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          borderColor: '#334155',
+                          borderRadius: '12px',
+                          fontSize: '12px',
+                        }}
+                        labelFormatter={(d: string) => `기준일: ${d}`}
+                        formatter={(v: number) => [`${v >= 0 ? '+' : ''}${v.toFixed(2)}%`, '200일선 이격도']}
+                      />
+                      <ReferenceLine
+                        y={0}
+                        stroke="#34d399"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.5}
+                        label={{ value: '원복 0%', position: 'insideTopRight', fill: '#6ee7b7', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <ReferenceLine
+                        y={-10}
+                        stroke="#f43f5e"
+                        strokeDasharray="5 4"
+                        strokeWidth={1.6}
+                        label={{ value: '과매도 -10%', position: 'insideBottomRight', fill: '#fda4af', fontSize: 11, fontWeight: 700 }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="gapPct"
+                        name="200일선 이격도"
+                        stroke="#38bdf8"
+                        strokeWidth={2}
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
+
+            {/* Detail Body: Planned (hy_spread) */}
             {activeSpec.status === 'planned' && (
               <section className="rounded-2xl border border-[#24324d] bg-[#111726] p-6 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -810,46 +920,14 @@ export default function FearGreedApp() {
                     <Clock className="h-3.5 w-3.5 text-sky-400" />
                     {activeSpec.badge}
                   </div>
-                  {snapshot && (
-                    <span className="text-xs text-slate-400">기준일: {snapshot.latestDate}</span>
-                  )}
+                  {snapshot && <span className="text-xs text-slate-400">기준일: {snapshot.latestDate}</span>}
                 </div>
-
-                {snapshot && activeSpec.id === 'ma200' && (
-                  <div className="mt-5 grid gap-3 rounded-xl border border-[#1f2a40] bg-[#0b101d] p-4 sm:grid-cols-3">
-                    <div>
-                      <div className="text-[11px] text-slate-400">현재 QQQ 종가</div>
-                      <div className="mt-0.5 text-xl font-extrabold text-white">
-                        ${snapshot.ma200Preview.qqqClose.toFixed(2)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-slate-400">QQQ 200일 평균선</div>
-                      <div className="mt-0.5 text-xl font-extrabold text-slate-200">
-                        ${snapshot.ma200Preview.qqqMa200.toFixed(2)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-slate-400">200일선 이격도</div>
-                      <div
-                        className={`mt-0.5 text-xl font-extrabold ${
-                          snapshot.ma200Preview.isAboveMa200 ? 'text-emerald-400' : 'text-amber-300'
-                        }`}
-                      >
-                        {snapshot.ma200Preview.gapPct >= 0 ? '+' : ''}
-                        {snapshot.ma200Preview.gapPct.toFixed(2)}%
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 {snapshot && activeSpec.id === 'hy_spread' && (
                   <div className="mt-5 rounded-xl border border-[#1f2a40] bg-[#0b101d] p-4">
                     <div className="text-[11px] text-slate-400">현재 미국 하이일드 스프레드 (참고치)</div>
                     <div className="mt-0.5 text-2xl font-extrabold text-white">
-                      {snapshot.hySpreadPreview.value !== null
-                        ? `${snapshot.hySpreadPreview.value.toFixed(2)}%`
-                        : '-'}
+                      {snapshot.hySpreadPreview.value !== null ? `${snapshot.hySpreadPreview.value.toFixed(2)}%` : '-'}
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500">
                       출처: FRED BAMLH0A0HYM2 (신용 위기 시 6~10% 이상 급등)
@@ -928,7 +1006,7 @@ export default function FearGreedApp() {
                 {showRoadmap && (
                   <div className="space-y-3 border-t border-[#1e293b] px-5 py-5 text-xs leading-relaxed text-slate-300 sm:text-sm">
                     <p>
-                      <strong className="text-white">검증 원칙 (A03 · A04 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 신호등에 등록함.
+                      <strong className="text-white">검증 원칙 (A03 · A04 · A05 공통):</strong> 평소 리밸런싱 룰은 그대로 두고, 지표가 극단적 공포에 들어섰을 때만 예외 매수 후 원복하는 방식임. t일 종가 신호 → t+1일 체결, 원화(KRW) 환노출, 미국 배당세 15%, 수수료·슬리피지 반영, 단순 비중 고정 대조군 비교까지 모두 통과한 지표만 적용 추천 처리함.
                     </p>
                   </div>
                 )}
